@@ -22,7 +22,10 @@ import {
   proceedToNextRound,
 } from '@/engine/mightyMatchEngine';
 import {
+  evaluateWashizuWin,
+  executeCall,
   executeWashizuDiscard,
+  getAvailableCallsForPlayer,
   initWashizuMatch,
   proceedWashizuNextRound,
 } from '@/engine/washizuMatchEngine';
@@ -230,5 +233,40 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     const next = proceedWashizuNextRound(fakeRoundEnd);
     expect(next.kyoku).toBe(2);
     expect(next.dealerSeat).toBe(1);
+  });
+
+  it('ポン・チー判定と副露後の役牌和了が正しく動作する', () => {
+    const match = initWashizuMatch();
+    // あなた(seat 0)の手牌に 白(31) を2枚、残りを適当に設定
+    const customHand = makeTiles([0, 1, 2, 12, 13, 14, 20, 21, 22, 23, 24, 31, 31]);
+    const whiteDiscard = { uid: 'discard-31', typeId: 31, isGlass: true };
+    const testState = {
+      ...match,
+      players: match.players.map((p, i) =>
+        i === 0 ? { ...p, hand: customHand, melds: [] } : p
+      ) as typeof match.players,
+      lastDiscard: { seat: 3 as const, tile: whiteDiscard },
+    };
+
+    const calls = getAvailableCallsForPlayer(testState, 0, 3, whiteDiscard);
+    expect(calls.canPon).toBe(true);
+
+    const afterPon = executeCall(testState, 0, 'pon');
+    expect(afterPon.players[0].melds).toHaveLength(1);
+    expect(afterPon.players[0].hand).toHaveLength(11);
+    expect(afterPon.currentTurnSeat).toBe(0);
+    expect(afterPon.currentTsumo).toBeNull();
+
+    // 1枚捨てて10枚（24s待ち）に
+    const afterDiscard = executeWashizuDiscard(afterPon, 0, customHand[9].uid, false);
+    expect(afterDiscard.players[0].hand).toHaveLength(10);
+    const winRes = evaluateWashizuWin(
+      afterDiscard,
+      0,
+      { uid: 'win-24', typeId: 24 },
+      true
+    );
+    expect(winRes).not.toBeNull();
+    expect(winRes?.yaku.some((y) => y.name === '役牌・白')).toBe(true);
   });
 });

@@ -1,22 +1,49 @@
-import { ScoreResult, TileInstance, TileTypeId } from '@/types/mahjong';
+import { Mentsu, ScoreResult, TileInstance, TileTypeId, YakuResult } from '@/types/mahjong';
 import {
   getNumber,
+  getSuit,
+  GREEN_TILE_IDS,
   isHonor,
+  isSimple,
+  isTerminal,
+  isYaochuhai,
   sortTiles,
   toCountArray,
   TOTAL_TILE_TYPES,
 } from './tiles';
-import { evaluateStandardAgari14, getDoraFromIndicator } from './mightyEngine';
-import { createWashizuDeck, getStandardWaitingTiles } from './washizuEngine';
+import { getDoraFromIndicator } from './mightyEngine';
+import { createWashizuDeck } from './washizuEngine';
 
 export type SeatIndex = 0 | 1 | 2 | 3; // 0: あなた, 1: 下家(CPU), 2: 対面(CPU), 3: 上家(CPU)
+
+export type MeldType = 'pon' | 'chi' | 'daiminkan';
+
+export interface Meld {
+  type: MeldType;
+  tiles: TileInstance[];
+  calledFromSeat: SeatIndex;
+  calledTileUid: string;
+}
+
+export interface ChiOption {
+  handTileUids: [string, string];
+  previewTileIds: [TileTypeId, TileTypeId, TileTypeId];
+}
+
+export interface AvailableCalls {
+  canRon: ScoreResult | null;
+  canPon: boolean;
+  canDaiminkan: boolean;
+  chiOptions: ChiOption[];
+}
 
 export interface WashizuPlayerState {
   seat: SeatIndex;
   name: string;
   isHuman: boolean;
   score: number;
-  hand: TileInstance[]; // 13枚（鷲巣麻雀：ガラス牌は他家から見え、黒牌は伏せられる）
+  hand: TileInstance[]; // メンゼン時は13枚、副露ごとに3枚減る
+  melds: Meld[]; // ポン・チー・カンの副露面子
   discards: { tile: TileInstance; isRiichiDeclare?: boolean }[];
   isRiichi: boolean;
   riichiTurn: number | null;
@@ -47,13 +74,13 @@ export interface WashizuMatchState {
   deadWallEndIndex: number;
   doraIndicator: TileTypeId;
   currentTurnSeat: SeatIndex;
-  currentTsumo: TileInstance | null;
+  currentTsumo: TileInstance | null; // 鳴き直後は null（打牌待ち）
   lastDiscard: { seat: SeatIndex; tile: TileInstance } | null;
-  humanCanRon: ScoreResult | null;
+  humanCalls: AvailableCalls | null;
   phase:
     | 'player_action'
     | 'cpu_thinking'
-    | 'ron_prompt'
+    | 'call_prompt'
     | 'round_end'
     | 'match_end';
   roundResult: {
@@ -91,7 +118,7 @@ function shuffleWall(deck: TileInstance[]): TileInstance[] {
 }
 
 /**
- * 鷲巣麻雀 4人対局（東風戦 25,000点持ち）を初期化
+ * 透明牌麻雀 4人対局（東風戦 25,000点持ち）を初期化
  */
 export function initWashizuMatch(): WashizuMatchState {
   const players: [
@@ -106,6 +133,7 @@ export function initWashizuMatch(): WashizuMatchState {
       isHuman: true,
       score: 25000,
       hand: [],
+      melds: [],
       discards: [],
       isRiichi: false,
       riichiTurn: null,
@@ -116,6 +144,7 @@ export function initWashizuMatch(): WashizuMatchState {
       isHuman: false,
       score: 25000,
       hand: [],
+      melds: [],
       discards: [],
       isRiichi: false,
       riichiTurn: null,
@@ -126,6 +155,7 @@ export function initWashizuMatch(): WashizuMatchState {
       isHuman: false,
       score: 25000,
       hand: [],
+      melds: [],
       discards: [],
       isRiichi: false,
       riichiTurn: null,
@@ -136,6 +166,7 @@ export function initWashizuMatch(): WashizuMatchState {
       isHuman: false,
       score: 25000,
       hand: [],
+      melds: [],
       discards: [],
       isRiichi: false,
       riichiTurn: null,
@@ -178,6 +209,7 @@ export function setupWashizuRound(params: {
     return {
       ...p,
       hand,
+      melds: [],
       discards: [],
       isRiichi: false,
       riichiTurn: null,
@@ -206,7 +238,7 @@ export function setupWashizuRound(params: {
     currentTurnSeat: params.dealerSeat,
     currentTsumo: firstTsumo,
     lastDiscard: null,
-    humanCanRon: null,
+    humanCalls: null,
     phase: params.dealerSeat === 0 ? 'player_action' : 'cpu_thinking',
     roundResult: null,
     turnCount: 1,
@@ -214,7 +246,91 @@ export function setupWashizuRound(params: {
 }
 
 /**
- * 特定プレイヤーの14枚（13枚手牌＋ツモ/ロン牌）での和了評価（1翻縛りあり）
+ * 残り手牌（副露を除く）を N面子 + 1雀頭 に分解する
+ */
+function decomposeRemainingHand(
+  counts: number[],
+  neededMentsu: number
+): { head: TileTypeId; mentsu: Mentsu[] }[] {
+  const results: { head: TileTypeId; mentsu: Mentsu[] }[] = [];
+  const work = [...counts];
+
+  function search(startIdx: number, acc: Mentsu[], head: TileTypeId) {
+    if (acc.length === neededMentsu) {
+      if (work.every((c) => c === 0)) {
+        results.push({ head, mentsu: [...acc] });
+      }
+      return;
+    }
+
+    let idx = startIdx;
+    while (idx < TOTAL_TILE_TYPES && work[idx] === 0) idx++;
+    if (idx >= TOTAL_TILE_TYPES) return;
+
+    if (work[idx] >= 3) {
+      work[idx] -= 3;
+      acc.push({ type: 'koutsu', tiles: [idx, idx, idx] });
+      search(idx, acc, head);
+      acc.pop();
+      work[idx] += 3;
+    }
+
+    if (!isHonor(idx) && getNumber(idx) <= 7) {
+      if (work[idx + 1] > 0 && work[idx + 2] > 0) {
+        work[idx]--;
+        work[idx + 1]--;
+        work[idx + 2]--;
+        acc.push({ type: 'shuntsu', tiles: [idx, idx + 1, idx + 2] });
+        search(idx, acc, head);
+        acc.pop();
+        work[idx]++;
+        work[idx + 1]++;
+        work[idx + 2]++;
+      }
+    }
+  }
+
+  for (let head = 0; head < TOTAL_TILE_TYPES; head++) {
+    if (work[head] < 2) continue;
+    work[head] -= 2;
+    search(0, [], head);
+    work[head] += 2;
+  }
+
+  return results;
+}
+
+function calcStandardPoints(
+  han: number,
+  fu: number,
+  yakumanCount: number,
+  isParent: boolean
+): { points: number; rankName: string } {
+  const mult = isParent ? 1.5 : 1;
+  const round100 = (n: number) => Math.ceil(n / 100) * 100;
+
+  if (yakumanCount > 0) {
+    return {
+      points: round100(32000 * yakumanCount * mult),
+      rankName: yakumanCount >= 2 ? 'ダブル役満' : '役満',
+    };
+  }
+  if (han >= 13) return { points: round100(32000 * mult), rankName: '数え役満' };
+  if (han >= 11) return { points: round100(24000 * mult), rankName: '三倍満' };
+  if (han >= 8) return { points: round100(16000 * mult), rankName: '倍満' };
+  if (han >= 6) return { points: round100(12000 * mult), rankName: '跳満' };
+  if (han === 5 || (han === 4 && fu >= 40) || (han === 3 && fu >= 70)) {
+    return { points: round100(8000 * mult), rankName: '満貫' };
+  }
+  const base = fu * Math.pow(2, han + 2);
+  return {
+    points: round100(Math.min(base * (isParent ? 6 : 4), 8000 * mult)),
+    rankName: `${han}翻${fu}符`,
+  };
+}
+
+/**
+ * 副露あり／なし両対応の和了評価（1翻縛りあり）
  */
 export function evaluateWashizuWin(
   state: WashizuMatchState,
@@ -223,49 +339,368 @@ export function evaluateWashizuWin(
   isTsumo: boolean
 ): ScoreResult | null {
   const player = state.players[seat];
-  const tiles14 = [...player.hand, winningTile];
-  if (tiles14.length !== 14) return null;
+  const melds = player.melds;
+  const isMenzen = melds.length === 0;
+  const handWithWin = [...player.hand, winningTile];
+  const expectedSize = 14 - melds.length * 3;
+  if (handWithWin.length !== expectedSize) return null;
 
   const isParent = seat === state.dealerSeat;
   const seatWind = getWashizuSeatWind(seat, state.dealerSeat);
+  const doraTileId = getDoraFromIndicator(state.doraIndicator);
 
-  const res = evaluateStandardAgari14(tiles14, {
-    winningTile: winningTile.typeId,
-    doraIndicators: [state.doraIndicator],
-    turn: state.turnCount <= 4 ? 1 : state.turnCount,
-    isParent,
-    roundWind: state.roundWind,
-    seatWind,
-  });
+  const allTiles = [...handWithWin, ...melds.flatMap((m) => m.tiles)];
+  const allCounts = toCountArray(allTiles);
+  const redCount = allTiles.filter((t) => t.isRed).length;
+  const doraCount = allCounts[doraTileId] || 0;
 
-  if (!res) return null;
-
-  let yaku = [...res.yaku];
-  if (player.isRiichi && !yaku.some((y) => y.isYakuman)) {
-    yaku.unshift({ name: '立直', han: 1 });
+  const presentIds: TileTypeId[] = [];
+  for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
+    if (allCounts[i] > 0) presentIds.push(i);
   }
-  if (!isTsumo) {
-    yaku = yaku.filter((y) => y.name !== '門前清自摸和');
+  const allTanyao = presentIds.every((id) => isSimple(id));
+  const suits = new Set(presentIds.filter((id) => !isHonor(id)).map((id) => getSuit(id)));
+  const hasHonors = presentIds.some((id) => isHonor(id));
+
+  const handCounts = toCountArray(handWithWin);
+  let best: ScoreResult | null = null;
+
+  // 七対子（メンゼンのみ）
+  if (isMenzen) {
+    let pairs = 0;
+    for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
+      if (handCounts[i] === 2) pairs++;
+      else if (handCounts[i] !== 0) {
+        pairs = -1;
+        break;
+      }
+    }
+    if (pairs === 7) {
+      const yaku: YakuResult[] = [{ name: '七対子', han: 2 }];
+      if (player.isRiichi) yaku.unshift({ name: '立直', han: 1 });
+      if (isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
+      if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
+      if (suits.size === 1 && hasHonors) yaku.push({ name: '混一色', han: 3 });
+      if (suits.size === 1 && !hasHonors) yaku.push({ name: '清一色', han: 6 });
+      if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
+      if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
+      const totalHan = yaku.reduce((s, y) => s + y.han, 0);
+      const { points, rankName } = calcStandardPoints(totalHan, 25, 0, isParent);
+      best = {
+        isAgari: true,
+        substitutedTile: winningTile.typeId,
+        yaku,
+        totalHan,
+        fu: 25,
+        points,
+        rankName,
+      };
+    }
   }
 
-  // ドラ以外の役が1つ以上必要（1翻縛り）
-  const realYaku = yaku.filter((y) => y.name !== 'ドラ' && y.name !== '赤ドラ');
-  if (realYaku.length === 0) return null;
+  // 通常形（4面子1雀頭）
+  const decomps = decomposeRemainingHand(handCounts, 4 - melds.length);
+  for (const dec of decomps) {
+    const meldAsMentsu: Mentsu[] = melds.map((m) =>
+      m.type === 'chi'
+        ? {
+            type: 'shuntsu',
+            tiles: [...m.tiles]
+              .map((t) => t.typeId)
+              .sort((a, b) => a - b) as [TileTypeId, TileTypeId, TileTypeId],
+          }
+        : {
+            type: 'koutsu',
+            tiles: [m.tiles[0].typeId, m.tiles[0].typeId, m.tiles[0].typeId],
+          }
+    );
+    const allMentsu = [...dec.mentsu, ...meldAsMentsu];
+    const koutsuList = allMentsu.filter((m) => m.type === 'koutsu');
+    const shuntsuList = allMentsu.filter((m) => m.type === 'shuntsu');
 
-  const totalHan = yaku.reduce((sum, y) => sum + y.han, 0);
-  return {
-    ...res,
-    yaku,
-    totalHan,
-  };
+    const yaku: YakuResult[] = [];
+    let yakumanCount = 0;
+
+    // 役満チェック
+    if (isMenzen && dec.mentsu.filter((m) => m.type === 'koutsu').length === 4) {
+      yaku.push({ name: '四暗刻', han: 13, isYakuman: true });
+      yakumanCount++;
+    }
+    const sangenKoutsu = koutsuList.filter((m) => m.tiles[0] >= 31 && m.tiles[0] <= 33).length;
+    if (sangenKoutsu === 3) {
+      yaku.push({ name: '大三元', han: 13, isYakuman: true });
+      yakumanCount++;
+    }
+    if (suits.size === 0 && hasHonors) {
+      yaku.push({ name: '字一色', han: 13, isYakuman: true });
+      yakumanCount++;
+    }
+    if (presentIds.every((id) => isTerminal(id))) {
+      yaku.push({ name: '清老頭', han: 13, isYakuman: true });
+      yakumanCount++;
+    }
+    if (presentIds.every((id) => GREEN_TILE_IDS.has(id))) {
+      yaku.push({ name: '緑一色', han: 13, isYakuman: true });
+      yakumanCount++;
+    }
+
+    if (yakumanCount === 0) {
+      if (isMenzen && player.isRiichi) yaku.push({ name: '立直', han: 1 });
+      if (isMenzen && isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
+      if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
+
+      // 平和（メンゼン＋4順子＋役牌でない頭＋両面）
+      const isPinHead =
+        !isHonor(dec.head) ||
+        (dec.head !== seatWind && dec.head !== state.roundWind && dec.head < 31);
+      if (isMenzen && shuntsuList.length === 4 && isPinHead) {
+        yaku.push({ name: '平和', han: 1 });
+      }
+
+      // 役牌
+      for (const k of koutsuList) {
+        const t = k.tiles[0];
+        if (t === 31) yaku.push({ name: '役牌・白', han: 1 });
+        if (t === 32) yaku.push({ name: '役牌・發', han: 1 });
+        if (t === 33) yaku.push({ name: '役牌・中', han: 1 });
+        if (t === state.roundWind) yaku.push({ name: '場風・東', han: 1 });
+        if (t === seatWind) yaku.push({ name: '自風', han: 1 });
+      }
+
+      if (koutsuList.length === 4) yaku.push({ name: '対々和', han: 2 });
+      const concealedKoutsu = dec.mentsu.filter((m) => m.type === 'koutsu').length;
+      if (concealedKoutsu >= 3) yaku.push({ name: '三暗刻', han: 2 });
+
+      if (sangenKoutsu === 2 && dec.head >= 31 && dec.head <= 33) {
+        yaku.push({ name: '小三元', han: 2 });
+      }
+
+      if (presentIds.every((id) => isYaochuhai(id)) && hasHonors && koutsuList.length > 0) {
+        yaku.push({ name: '混老頭', han: 2 });
+      } else if (
+        isYaochuhai(dec.head) &&
+        allMentsu.every((m) => m.tiles.some((t) => isYaochuhai(t))) &&
+        shuntsuList.length > 0
+      ) {
+        yaku.push({ name: '混全帯幺九', han: isMenzen ? 2 : 1 });
+      }
+
+      if (suits.size === 1 && hasHonors) {
+        yaku.push({ name: '混一色', han: isMenzen ? 3 : 2 });
+      } else if (suits.size === 1 && !hasHonors) {
+        yaku.push({ name: '清一色', han: isMenzen ? 6 : 5 });
+      }
+
+      // 1翻縛りチェック（ドラ・赤ドラ以外の役が必須）
+      if (yaku.length === 0) continue;
+
+      if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
+      if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
+    }
+
+    const totalHan = yaku.reduce((s, y) => s + y.han, 0);
+    const fu = isMenzen ? 30 : 30;
+    const { points, rankName } = calcStandardPoints(totalHan, fu, yakumanCount, isParent);
+    if (!best || points > best.points || (points === best.points && totalHan > best.totalHan)) {
+      best = {
+        isAgari: true,
+        substitutedTile: winningTile.typeId,
+        yaku,
+        totalHan,
+        fu,
+        points,
+        rankName,
+      };
+    }
+  }
+
+  return best;
 }
 
 /**
- * 13枚手牌の待ち牌一覧を取得
+ * 副露数を考慮した待ち牌（形テン含む）一覧を取得
  */
-export function getWashizuPlayerWaits(hand13: TileInstance[]): TileTypeId[] {
-  if (hand13.length !== 13) return [];
-  return getStandardWaitingTiles(toCountArray(hand13));
+export function getWashizuPlayerWaits(
+  hand: TileInstance[],
+  meldCount = 0
+): TileTypeId[] {
+  const expectedLen = 13 - meldCount * 3;
+  if (hand.length !== expectedLen) return [];
+  const counts = toCountArray(hand);
+  const waits: TileTypeId[] = [];
+
+  for (let t = 0; t < TOTAL_TILE_TYPES; t++) {
+    if (counts[t] >= 4) continue;
+    counts[t]++;
+    let isTenpai = false;
+    if (meldCount === 0) {
+      let pairs = 0;
+      for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
+        if (counts[i] === 2) pairs++;
+        else if (counts[i] !== 0) {
+          pairs = -1;
+          break;
+        }
+      }
+      if (pairs === 7) isTenpai = true;
+    }
+    if (!isTenpai && decomposeRemainingHand(counts, 4 - meldCount).length > 0) {
+      isTenpai = true;
+    }
+    counts[t]--;
+    if (isTenpai) waits.push(t);
+  }
+  return waits;
+}
+
+/**
+ * 他家の打牌に対して、指定プレイヤーが実行可能な鳴き（ロン・ポン・チー・大明槓）を判定
+ */
+export function getAvailableCallsForPlayer(
+  state: WashizuMatchState,
+  callerSeat: SeatIndex,
+  discardSeat: SeatIndex,
+  discardTile: TileInstance
+): AvailableCalls {
+  const caller = state.players[callerSeat];
+  const waits = getWashizuPlayerWaits(caller.hand, caller.melds.length);
+  const discardTypeSet = new Set(caller.discards.map((d) => d.tile.typeId));
+  const isFuriten = waits.some((w) => discardTypeSet.has(w));
+
+  const canRon = isFuriten
+    ? null
+    : evaluateWashizuWin(state, callerSeat, discardTile, false);
+
+  let canPon = false;
+  let canDaiminkan = false;
+  const chiOptions: ChiOption[] = [];
+
+  if (!caller.isRiichi) {
+    const sameTiles = caller.hand.filter((t) => t.typeId === discardTile.typeId);
+    if (sameTiles.length >= 2) canPon = true;
+    if (sameTiles.length >= 3 && state.wallIndex < state.deadWallEndIndex) {
+      canDaiminkan = true;
+    }
+
+    // チーは上家（左隣）からのみ可能
+    const isKamicha = (discardSeat + 1) % 4 === callerSeat;
+    if (isKamicha && !isHonor(discardTile.typeId)) {
+      const tid = discardTile.typeId;
+      const num = getNumber(tid);
+      const patterns: [number, number][] = [];
+      if (num >= 3) patterns.push([tid - 2, tid - 1]);
+      if (num >= 2 && num <= 8) patterns.push([tid - 1, tid + 1]);
+      if (num <= 7) patterns.push([tid + 1, tid + 2]);
+
+      for (const [a, b] of patterns) {
+        const tA = caller.hand.find((t) => t.typeId === a);
+        const tB = caller.hand.find((t) => t.typeId === b);
+        if (tA && tB) {
+          const sortedIds = [a, b, tid].sort((x, y) => x - y) as [
+            TileTypeId,
+            TileTypeId,
+            TileTypeId
+          ];
+          chiOptions.push({
+            handTileUids: [tA.uid, tB.uid],
+            previewTileIds: sortedIds,
+          });
+        }
+      }
+    }
+  }
+
+  return { canRon, canPon, canDaiminkan, chiOptions };
+}
+
+/**
+ * ポン・チー・大明槓を実行する
+ */
+export function executeCall(
+  state: WashizuMatchState,
+  callerSeat: SeatIndex,
+  callType: MeldType,
+  chiOption?: ChiOption
+): WashizuMatchState {
+  if (!state.lastDiscard) return state;
+  const { seat: fromSeat, tile: calledTile } = state.lastDiscard;
+  const caller = state.players[callerSeat];
+
+  let usedHandTiles: TileInstance[] = [];
+  if (callType === 'pon') {
+    usedHandTiles = caller.hand
+      .filter((t) => t.typeId === calledTile.typeId)
+      .slice(0, 2);
+  } else if (callType === 'daiminkan') {
+    usedHandTiles = caller.hand
+      .filter((t) => t.typeId === calledTile.typeId)
+      .slice(0, 3);
+  } else if (callType === 'chi' && chiOption) {
+    const set = new Set(chiOption.handTileUids);
+    usedHandTiles = caller.hand.filter((t) => set.has(t.uid));
+  }
+
+  if (
+    (callType === 'pon' && usedHandTiles.length !== 2) ||
+    (callType === 'chi' && usedHandTiles.length !== 2) ||
+    (callType === 'daiminkan' && usedHandTiles.length !== 3)
+  ) {
+    return state;
+  }
+
+  const usedSet = new Set(usedHandTiles.map((t) => t.uid));
+  const nextHand = sortTiles(caller.hand.filter((t) => !usedSet.has(t.uid)));
+  const newMeld: Meld = {
+    type: callType,
+    tiles: sortTiles([...usedHandTiles, calledTile]),
+    calledFromSeat: fromSeat,
+    calledTileUid: calledTile.uid,
+  };
+
+  // 鳴かれた牌を元の河から取り除く（見た目も雀魂準拠）
+  const nextPlayers = state.players.map((p, idx) => {
+    if (idx === callerSeat) {
+      return { ...p, hand: nextHand, melds: [...p.melds, newMeld] };
+    }
+    if (idx === fromSeat) {
+      return { ...p, discards: p.discards.slice(0, -1) };
+    }
+    return p;
+  }) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+
+  // 大明槓の場合は嶺上ツモを1枚引く
+  if (callType === 'daiminkan') {
+    if (state.wallIndex >= state.deadWallEndIndex) {
+      return applyWashizuRyuukyoku(state);
+    }
+    const rinshan = state.wall[state.wallIndex];
+    return {
+      ...state,
+      players: nextPlayers,
+      wallIndex: state.wallIndex + 1,
+      currentTurnSeat: callerSeat,
+      currentTsumo: rinshan,
+      lastDiscard: null,
+      humanCalls: null,
+      phase: callerSeat === 0 ? 'player_action' : 'cpu_thinking',
+    };
+  }
+
+  // ポン・チー後はツモなしで打牌待ち
+  return {
+    ...state,
+    players: nextPlayers,
+    currentTurnSeat: callerSeat,
+    currentTsumo: null,
+    lastDiscard: null,
+    humanCalls: null,
+    phase: callerSeat === 0 ? 'player_action' : 'cpu_thinking',
+  };
 }
 
 function scoreHandShape(counts: number[], doraTileId: TileTypeId): number {
@@ -289,32 +724,31 @@ function scoreHandShape(counts: number[], doraTileId: TileTypeId): number {
 }
 
 /**
- * CPUが14枚から捨てる牌とリーチ可否を決定
- * 鷲巣麻雀らしく、ガラス牌より黒牌（非公開牌）をやや手元に残しやすい傾向を持たせる
+ * CPUが捨てる牌とリーチ可否を決定（副露後のツモなし打牌にも対応）
  */
 export function chooseWashizuCpuDiscard(
   state: WashizuMatchState,
   seat: SeatIndex
 ): { discardUid: string; shouldRiichi: boolean } {
   const player = state.players[seat];
-  const tsumo = state.currentTsumo!;
-  if (player.isRiichi) {
+  const tsumo = state.currentTsumo;
+  if (player.isRiichi && tsumo) {
     return { discardUid: tsumo.uid, shouldRiichi: false };
   }
 
-  const all14 = [...player.hand, tsumo];
+  const allTiles = tsumo ? [...player.hand, tsumo] : [...player.hand];
   const doraTileId = getDoraFromIndicator(state.doraIndicator);
 
-  let bestUid = tsumo.uid;
+  let bestUid = allTiles[allTiles.length - 1].uid;
   let bestHeuristic = -Infinity;
 
-  for (const candidate of all14) {
-    const remaining13 = all14.filter((t) => t.uid !== candidate.uid);
-    const counts = toCountArray(remaining13);
+  for (const candidate of allTiles) {
+    const remaining = allTiles.filter((t) => t.uid !== candidate.uid);
+    const counts = toCountArray(remaining);
     let h = scoreHandShape(counts, doraTileId);
     if (candidate.isRed) h -= 5;
     if (candidate.typeId === doraTileId) h -= 4;
-    if (!candidate.isGlass) h -= 2; // 黒牌は隠せるのでやや残す
+    if (!candidate.isGlass) h -= 2;
 
     if (h > bestHeuristic) {
       bestHeuristic = h;
@@ -323,9 +757,13 @@ export function chooseWashizuCpuDiscard(
   }
 
   let shouldRiichi = false;
-  if (player.score >= 1000 && state.wallIndex < state.deadWallEndIndex - 4) {
-    const remaining13 = all14.filter((t) => t.uid !== bestUid);
-    if (getWashizuPlayerWaits(remaining13).length > 0) {
+  if (
+    player.melds.length === 0 &&
+    player.score >= 1000 &&
+    state.wallIndex < state.deadWallEndIndex - 4
+  ) {
+    const remaining = allTiles.filter((t) => t.uid !== bestUid);
+    if (getWashizuPlayerWaits(remaining, 0).length > 0) {
       shouldRiichi = true;
     }
   }
@@ -376,7 +814,7 @@ export function applyWashizuAgari(
   const nextPlayers = state.players.map((p, idx) => ({
     ...p,
     score: p.score + deltas[idx],
-  })) as [
+  })) as unknown as [
     WashizuPlayerState,
     WashizuPlayerState,
     WashizuPlayerState,
@@ -388,7 +826,7 @@ export function applyWashizuAgari(
     players: nextPlayers,
     riichiSticks: 0,
     currentTsumo: null,
-    humanCanRon: null,
+    humanCalls: null,
     phase: 'round_end',
     roundResult: {
       type: 'agari',
@@ -409,7 +847,8 @@ export function applyWashizuRyuukyoku(
 ): WashizuMatchState {
   const tenpaiSeats: SeatIndex[] = [];
   for (let s = 0 as SeatIndex; s < 4; s = (s + 1) as SeatIndex) {
-    if (getWashizuPlayerWaits(state.players[s].hand).length > 0) {
+    const p = state.players[s];
+    if (getWashizuPlayerWaits(p.hand, p.melds.length).length > 0) {
       tenpaiSeats.push(s);
     }
   }
@@ -426,7 +865,7 @@ export function applyWashizuRyuukyoku(
   const nextPlayers = state.players.map((p, idx) => ({
     ...p,
     score: p.score + deltas[idx],
-  })) as [
+  })) as unknown as [
     WashizuPlayerState,
     WashizuPlayerState,
     WashizuPlayerState,
@@ -437,7 +876,7 @@ export function applyWashizuRyuukyoku(
     ...state,
     players: nextPlayers,
     currentTsumo: null,
-    humanCanRon: null,
+    humanCalls: null,
     phase: 'round_end',
     roundResult: {
       type: 'ryuukyoku',
@@ -453,20 +892,25 @@ export function executeWashizuDiscard(
   discardUid: string,
   declareRiichi = false
 ): WashizuMatchState {
-  if (!state.currentTsumo) return state;
-
   const player = state.players[seat];
-  const all14 = [...player.hand, state.currentTsumo];
-  const discarded = all14.find((t) => t.uid === discardUid);
+  const allTiles = state.currentTsumo
+    ? [...player.hand, state.currentTsumo]
+    : [...player.hand];
+  const discarded = allTiles.find((t) => t.uid === discardUid);
   if (!discarded) return state;
 
-  const nextHand = sortTiles(all14.filter((t) => t.uid !== discardUid));
+  const nextHand = sortTiles(allTiles.filter((t) => t.uid !== discardUid));
   let nextScore = player.score;
   let nextRiichiSticks = state.riichiSticks;
   let nextIsRiichi = player.isRiichi;
   let nextRiichiTurn = player.riichiTurn;
 
-  if (declareRiichi && !player.isRiichi && player.score >= 1000) {
+  if (
+    declareRiichi &&
+    player.melds.length === 0 &&
+    !player.isRiichi &&
+    player.score >= 1000
+  ) {
     nextScore -= 1000;
     nextRiichiSticks += 1;
     nextIsRiichi = true;
@@ -487,7 +931,7 @@ export function executeWashizuDiscard(
           riichiTurn: nextRiichiTurn,
         }
       : p
-  ) as [
+  ) as unknown as [
     WashizuPlayerState,
     WashizuPlayerState,
     WashizuPlayerState,
@@ -502,38 +946,69 @@ export function executeWashizuDiscard(
     lastDiscard: { seat, tile: discarded },
   };
 
-  // フリテンチェック用：捨て牌に自分の当たり牌が含まれていないか
+  // 1. ロン優先チェック（全他家）
   for (let offset = 1; offset <= 3; offset++) {
     const checkSeat = ((seat + offset) % 4) as SeatIndex;
-    const checker = baseAfterDiscard.players[checkSeat];
-    const waits = getWashizuPlayerWaits(checker.hand);
-    const discardTypeSet = new Set(checker.discards.map((d) => d.tile.typeId));
-    const isFuriten = waits.some((w) => discardTypeSet.has(w));
-    if (isFuriten) continue;
-
-    const ronScore = evaluateWashizuWin(
+    const calls = getAvailableCallsForPlayer(
       baseAfterDiscard,
       checkSeat,
-      discarded,
-      false
+      seat,
+      discarded
     );
-    if (ronScore) {
+    if (calls.canRon) {
       if (checkSeat === 0) {
         return {
           ...baseAfterDiscard,
-          humanCanRon: ronScore,
-          phase: 'ron_prompt',
+          humanCalls: calls,
+          phase: 'call_prompt',
         };
       }
-      if (baseAfterDiscard.players[checkSeat].isRiichi || ronScore.points >= 5200) {
+      if (baseAfterDiscard.players[checkSeat].isRiichi || calls.canRon.points >= 5200) {
         return applyWashizuAgari(
           baseAfterDiscard,
           checkSeat,
           seat,
           discarded,
-          ronScore
+          calls.canRon
         );
       }
+    }
+  }
+
+  // 2. 人間の鳴き（ポン・チー・カン）チェック
+  if (seat !== 0) {
+    const humanCalls = getAvailableCallsForPlayer(
+      baseAfterDiscard,
+      0,
+      seat,
+      discarded
+    );
+    if (humanCalls.canPon || humanCalls.canDaiminkan || humanCalls.chiOptions.length > 0) {
+      return {
+        ...baseAfterDiscard,
+        humanCalls,
+        phase: 'call_prompt',
+      };
+    }
+  }
+
+  // 3. CPUのポン判断（役牌のポンを優先）
+  for (let offset = 1; offset <= 3; offset++) {
+    const checkSeat = ((seat + offset) % 4) as SeatIndex;
+    if (checkSeat === 0) continue;
+    const cpuCalls = getAvailableCallsForPlayer(
+      baseAfterDiscard,
+      checkSeat,
+      seat,
+      discarded
+    );
+    const tid = discarded.typeId;
+    const isYakuhai =
+      tid >= 31 ||
+      tid === state.roundWind ||
+      tid === getWashizuSeatWind(checkSeat, state.dealerSeat);
+    if (cpuCalls.canPon && isYakuhai) {
+      return executeCall(baseAfterDiscard, checkSeat, 'pon');
     }
   }
 
@@ -554,7 +1029,7 @@ export function advanceWashizuDraw(
     wallIndex: state.wallIndex + 1,
     currentTurnSeat: nextSeat,
     currentTsumo: nextTsumo,
-    humanCanRon: null,
+    humanCalls: null,
     phase: nextSeat === 0 ? 'player_action' : 'cpu_thinking',
     turnCount: state.turnCount + 1,
   };
