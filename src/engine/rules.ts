@@ -18,10 +18,10 @@ export const RULE_CONFIGS: Record<MahjongRuleConfig['id'], MahjongRuleConfig> = 
   },
   washizu: {
     id: 'washizu',
-    name: '鷲巣麻雀',
+    name: '透明牌麻雀',
     subtitle: '4枚中3枚が透明ガラス牌',
     description:
-      '全136枚のうち4分の3が透明のガラス牌。相手の透けた手牌と捨て牌から「隠された黒牌と当たり牌」を見抜く極限心理戦パズル。',
+      '全136枚のうち4分の3が透明のガラス牌。相手の手牌の大部分が透けて見える極限の心理戦麻雀。',
     playerCount: 4,
     normalHandSize: 13,
     hasWildcard: false,

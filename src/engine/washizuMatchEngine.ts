@@ -102,7 +102,7 @@ export function initWashizuMatch(): WashizuMatchState {
   ] = [
     {
       seat: 0,
-      name: 'あなた（アカギ）',
+      name: 'あなた',
       isHuman: true,
       score: 25000,
       hand: [],
@@ -122,7 +122,7 @@ export function initWashizuMatch(): WashizuMatchState {
     },
     {
       seat: 2,
-      name: 'CPU 対面（鷲巣）',
+      name: 'CPU 対面',
       isHuman: false,
       score: 25000,
       hand: [],

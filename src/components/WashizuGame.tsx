@@ -139,9 +139,9 @@ export const WashizuGame: React.FC = () => {
         </div>
       </div>
 
-      {/* 鷲巣麻雀卓 */}
+      {/* 透明牌麻雀卓 */}
       <div className="mahjong-table-bg border-2 border-cyan-700/50 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-6">
-        {/* 相手（鷲巣）の手牌 */}
+        {/* 相手の手牌 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -195,7 +195,7 @@ export const WashizuGame: React.FC = () => {
           </div>
         </div>
 
-        {/* 自分（アカギ側）の手牌 */}
+        {/* 自分の手牌 */}
         <div className="bg-black/25 border border-emerald-800/50 rounded-2xl p-3 sm:p-4 space-y-2">
           <p className="text-xs font-bold text-emerald-200/80">
             あなたの手牌（残り枚数の推理に活用）

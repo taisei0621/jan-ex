@@ -273,7 +273,7 @@ export const WashizuMatchGame: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3 bg-black/35 border border-cyan-800/50 rounded-2xl p-4">
         <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-bold">
           <span className="px-3 py-1 rounded-lg bg-cyan-400/20 border border-cyan-400/40 text-cyan-200 font-black">
-            鷲巣麻雀 東{match.kyoku}局 {match.honba}本場
+            透明牌麻雀 東{match.kyoku}局 {match.honba}本場
           </span>
           <span className="text-emerald-200">
             残牌: <strong className="text-white">{remainingDraws}</strong>枚
@@ -739,7 +739,7 @@ export const WashizuMatchGame: React.FC = () => {
           <div className="bg-gradient-to-br from-cyan-950/90 via-slate-900 to-emerald-950/90 border-2 border-cyan-400 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2 text-cyan-200 font-black text-xl">
               <Trophy className="w-6 h-6 text-amber-400" />
-              <span>鷲巣麻雀 東風戦 終局！ あなたは第{humanRank}位</span>
+              <span>透明牌麻雀 東風戦 終局！ あなたは第{humanRank}位</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               {sortedStandings.map((p, idx) => (
@@ -773,14 +773,14 @@ export const WashizuMatchGame: React.FC = () => {
       {/* Supabase 全国ランキング */}
       <LeaderboardPanel
         ruleId="washizu"
-        ruleName="鷲巣麻雀"
+        ruleName="透明牌麻雀"
         scoreUnit="点"
         latestScore={
           match.phase === 'match_end'
             ? {
                 score: Math.max(0, human.score),
                 rankName: `東風戦 第${humanRank}位`,
-                detailSummary: `最終持ち点 ${human.score.toLocaleString()}点（鷲巣麻雀 CPU3人戦）`,
+                detailSummary: `最終持ち点 ${human.score.toLocaleString()}点（透明牌麻雀 CPU3人戦）`,
                 turnsUsed: match.turnCount,
               }
             : null
