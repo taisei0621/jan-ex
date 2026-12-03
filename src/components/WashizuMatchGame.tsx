@@ -39,74 +39,141 @@ function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
 }
 
 /**
- * 雀魂風の6枚折り返し「河（捨て牌）」
- * vertical=true の場合は上家・下家向けに横向き牌で縦6枚折り返しにする
+ * 牌を指定角度で回転させてレイアウト枠内にきっちり収めるラッパー
+ * 90度 / -90度 の場合は 40x28px (w-10 h-7) の横長枠に収める
+ */
+const RotatedTile: React.FC<{
+  tile: Parameters<typeof MahjongTile>[0]['tile'];
+  angle: 0 | 90 | 180 | -90;
+  isRiichiDeclare?: boolean;
+  isLatest?: boolean;
+}> = ({ tile, angle, isRiichiDeclare = false, isLatest = false }) => {
+  // リーチ宣言牌は河の進行方向に対して90度回転させる
+  const effectiveAngle = isRiichiDeclare
+    ? angle === 0
+      ? 90
+      : angle === 180
+      ? -90
+      : 0
+    : angle;
+
+  const isSideways = effectiveAngle === 90 || effectiveAngle === -90;
+  const rotClass =
+    effectiveAngle === 90
+      ? 'rotate-90'
+      : effectiveAngle === -90
+      ? '-rotate-90'
+      : effectiveAngle === 180
+      ? 'rotate-180'
+      : '';
+
+  return (
+    <div
+      className={`flex items-center justify-center shrink-0 ${
+        isSideways ? 'w-10 h-7' : 'w-7 h-10'
+      } ${isLatest ? 'ring-2 ring-amber-400 rounded-[4px]' : ''}`}
+    >
+      <div className={rotClass}>
+        <MahjongTile tile={tile} size="xs" />
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 雀魂（ジャン玉）準拠の4方向「河（捨て牌）」
+ * - bottom (自分): 1段目=上(中央側)→下、各段 左→右、0度
+ * - top (対面): 1段目=下(中央側)→上、各段 右→左、180度
+ * - left (上家): 1列目=右(中央側)→左、各列 上→下、90度(左向き)
+ * - right (下家): 1列目=左(中央側)→右、各列 下→上、-90度(右向き)
  */
 const RiverGrid: React.FC<{
   discards: WashizuPlayerState['discards'];
   lastDiscardUid?: string;
   label: string;
-  vertical?: boolean;
-  rtl?: boolean;
-}> = ({ discards, lastDiscardUid, label, vertical = false, rtl = false }) => {
-  if (vertical) {
+  seatPosition: 'bottom' | 'top' | 'left' | 'right';
+}> = ({ discards, lastDiscardUid, label, seatPosition }) => {
+  const rows: WashizuPlayerState['discards'][] = [];
+  for (let i = 0; i < discards.length; i += 6) {
+    rows.push(discards.slice(i, i + 6));
+  }
+
+  const angle: 0 | 90 | 180 | -90 =
+    seatPosition === 'top'
+      ? 180
+      : seatPosition === 'left'
+      ? 90
+      : seatPosition === 'right'
+      ? -90
+      : 0;
+
+  const isVertical = seatPosition === 'left' || seatPosition === 'right';
+
+  if (discards.length === 0) {
     return (
-      <div className="bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[180px] min-w-[60px] flex flex-col justify-center">
-        {discards.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-[10px] text-emerald-200/35 text-center">
-            {label}
-          </div>
-        ) : (
+      <div
+        className={`bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 flex items-center justify-center text-[10px] text-emerald-200/35 ${
+          isVertical ? 'min-h-[176px] min-w-[48px]' : 'min-h-[48px] w-full'
+        }`}
+      >
+        {label}
+      </div>
+    );
+  }
+
+  if (isVertical) {
+    return (
+      <div
+        className={`bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[176px] flex gap-0.5 ${
+          seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
+        }`}
+      >
+        {rows.map((col, colIdx) => (
           <div
-            dir={rtl ? 'rtl' : 'ltr'}
-            className="grid grid-flow-col grid-rows-6 gap-0.5 justify-start"
+            key={colIdx}
+            className={`flex gap-0.5 ${
+              seatPosition === 'left' ? 'flex-col' : 'flex-col-reverse'
+            }`}
           >
-            {discards.map((d, idx) => {
-              const isLatest = lastDiscardUid === d.tile.uid;
-              return (
-                <div
-                  key={`${d.tile.uid}-${idx}`}
-                  className={isLatest ? 'ring-2 ring-amber-400 rounded-[4px]' : ''}
-                >
-                  <MahjongTile
-                    tile={d.tile}
-                    size="xs"
-                    isYoko={!d.isRiichiDeclare}
-                  />
-                </div>
-              );
-            })}
+            {col.map((d, idx) => (
+              <RotatedTile
+                key={`${d.tile.uid}-${idx}`}
+                tile={d.tile}
+                angle={angle}
+                isRiichiDeclare={Boolean(d.isRiichiDeclare)}
+                isLatest={lastDiscardUid === d.tile.uid}
+              />
+            ))}
           </div>
-        )}
+        ))}
       </div>
     );
   }
 
   return (
-    <div className="bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[62px] flex flex-col justify-between">
-      {discards.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-[10px] text-emerald-200/35">
-          {label}
+    <div
+      className={`bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[48px] flex gap-0.5 ${
+        seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
+      }`}
+    >
+      {rows.map((row, rowIdx) => (
+        <div
+          key={rowIdx}
+          className={`flex gap-0.5 ${
+            seatPosition === 'top' ? 'flex-row-reverse justify-start' : 'flex-row justify-start'
+          }`}
+        >
+          {row.map((d, idx) => (
+            <RotatedTile
+              key={`${d.tile.uid}-${idx}`}
+              tile={d.tile}
+              angle={angle}
+              isRiichiDeclare={Boolean(d.isRiichiDeclare)}
+              isLatest={lastDiscardUid === d.tile.uid}
+            />
+          ))}
         </div>
-      ) : (
-        <div className="grid grid-cols-6 gap-0.5 justify-items-center">
-          {discards.map((d, idx) => {
-            const isLatest = lastDiscardUid === d.tile.uid;
-            return (
-              <div
-                key={`${d.tile.uid}-${idx}`}
-                className={isLatest ? 'ring-2 ring-amber-400 rounded-[4px]' : ''}
-              >
-                <MahjongTile
-                  tile={d.tile}
-                  size="xs"
-                  isYoko={Boolean(d.isRiichiDeclare)}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
+      ))}
     </div>
   );
 };
@@ -412,7 +479,11 @@ export const WashizuMatchGame: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center gap-2">
             <div className="flex flex-wrap justify-center gap-0.5">
               {toimen.hand.map((t) => (
-                <MahjongTile key={t.uid} tile={toVisibleOpponentTile(t)} size="xs" />
+                <RotatedTile
+                  key={t.uid}
+                  tile={toVisibleOpponentTile(t)}
+                  angle={180}
+                />
               ))}
             </div>
             <MeldStrip melds={toimen.melds} size="xs" />
@@ -421,7 +492,7 @@ export const WashizuMatchGame: React.FC = () => {
 
         {/* 2. 中央卓エリア（上家・中央十字の河4つ＋コンパス・下家） */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-          {/* 左端：上家（CPU 3）の手牌（横向き縦並び） */}
+          {/* 左端：上家（CPU 3）の手牌（外側=左向き） */}
           <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/25 border border-cyan-900/40 rounded-2xl p-2">
             <div className="flex items-center gap-1.5 text-[11px]">
               <span className="font-black text-amber-300">
@@ -434,11 +505,10 @@ export const WashizuMatchGame: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
               {kami.hand.map((t) => (
-                <MahjongTile
+                <RotatedTile
                   key={t.uid}
                   tile={toVisibleOpponentTile(t)}
-                  size="xs"
-                  isYoko
+                  angle={90}
                 />
               ))}
             </div>
@@ -448,23 +518,23 @@ export const WashizuMatchGame: React.FC = () => {
           {/* 中央：十字型の河 ＋ 卓コンパス */}
           <div className="lg:col-span-8 space-y-2">
             {/* 対面の河（中央上） */}
-            <div className="max-w-xs mx-auto">
+            <div className="max-w-[196px] mx-auto">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
                 label="対面の河"
+                seatPosition="top"
               />
             </div>
 
-            {/* 中段：左(上家の河：横向き) ─ 中央(卓コンパス) ─ 右(下家の河：横向き) */}
+            {/* 中段：左(上家の河) ─ 中央(卓コンパス) ─ 右(下家の河) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
               <div className="sm:col-span-4 flex justify-end">
                 <RiverGrid
                   discards={kami.discards}
                   lastDiscardUid={lastDiscardUid}
                   label="上家の河"
-                  vertical
-                  rtl
+                  seatPosition="left"
                 />
               </div>
 
@@ -508,22 +578,23 @@ export const WashizuMatchGame: React.FC = () => {
                   discards={shimo.discards}
                   lastDiscardUid={lastDiscardUid}
                   label="下家の河"
-                  vertical
+                  seatPosition="right"
                 />
               </div>
             </div>
 
             {/* 自分の河（中央下） */}
-            <div className="max-w-xs mx-auto">
+            <div className="max-w-[196px] mx-auto">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
                 label="あなたの河"
+                seatPosition="bottom"
               />
             </div>
           </div>
 
-          {/* 右端：下家（CPU 1）の手牌（横向き縦並び） */}
+          {/* 右端：下家（CPU 1）の手牌（外側=右向き） */}
           <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/25 border border-cyan-900/40 rounded-2xl p-2">
             <div className="flex items-center gap-1.5 text-[11px]">
               <span className="font-black text-amber-300">
@@ -536,11 +607,10 @@ export const WashizuMatchGame: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
               {shimo.hand.map((t) => (
-                <MahjongTile
+                <RotatedTile
                   key={t.uid}
                   tile={toVisibleOpponentTile(t)}
-                  size="xs"
-                  isYoko
+                  angle={-90}
                 />
               ))}
             </div>
