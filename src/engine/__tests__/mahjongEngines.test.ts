@@ -169,8 +169,16 @@ describe('少牌マイティ 4人対局エンジン', () => {
 
   it('打牌とリーチ宣言が正しく持ち点・河・供託に反映される', () => {
     const match = initMightyMatch();
-    const discardUid = match.currentTsumo!.uid;
-    const after = executeDiscard(match, 0, discardUid, true);
+    // ランダム配牌によるCPU1巡目ロンを防ぐため、CPUの手牌を固定のバラバラ形にする
+    const junkHand = makeTiles([0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 28, 29]);
+    const stableMatch = {
+      ...match,
+      players: match.players.map((p, i) =>
+        i === 0 ? p : { ...p, hand: junkHand }
+      ) as typeof match.players,
+    };
+    const discardUid = stableMatch.currentTsumo!.uid;
+    const after = executeDiscard(stableMatch, 0, discardUid, true);
     expect(after.players[0].isRiichi).toBe(true);
     expect(after.players[0].score).toBe(24000);
     expect(after.players[0].discards).toHaveLength(1);

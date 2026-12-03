@@ -40,12 +40,48 @@ function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
 
 /**
  * 雀魂風の6枚折り返し「河（捨て牌）」
+ * vertical=true の場合は上家・下家向けに横向き牌で縦6枚折り返しにする
  */
 const RiverGrid: React.FC<{
   discards: WashizuPlayerState['discards'];
   lastDiscardUid?: string;
   label: string;
-}> = ({ discards, lastDiscardUid, label }) => {
+  vertical?: boolean;
+  rtl?: boolean;
+}> = ({ discards, lastDiscardUid, label, vertical = false, rtl = false }) => {
+  if (vertical) {
+    return (
+      <div className="bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[180px] min-w-[60px] flex flex-col justify-center">
+        {discards.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center text-[10px] text-emerald-200/35 text-center">
+            {label}
+          </div>
+        ) : (
+          <div
+            dir={rtl ? 'rtl' : 'ltr'}
+            className="grid grid-flow-col grid-rows-6 gap-0.5 justify-start"
+          >
+            {discards.map((d, idx) => {
+              const isLatest = lastDiscardUid === d.tile.uid;
+              return (
+                <div
+                  key={`${d.tile.uid}-${idx}`}
+                  className={isLatest ? 'ring-2 ring-amber-400 rounded-[4px]' : ''}
+                >
+                  <MahjongTile
+                    tile={d.tile}
+                    size="xs"
+                    isYoko={!d.isRiichiDeclare}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="bg-black/25 border border-emerald-800/40 rounded-xl p-1.5 min-h-[62px] flex flex-col justify-between">
       {discards.length === 0 ? (
@@ -385,7 +421,7 @@ export const WashizuMatchGame: React.FC = () => {
 
         {/* 2. 中央卓エリア（上家・中央十字の河4つ＋コンパス・下家） */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-          {/* 左端：上家（CPU 3）の手牌 */}
+          {/* 左端：上家（CPU 3）の手牌（横向き縦並び） */}
           <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/25 border border-cyan-900/40 rounded-2xl p-2">
             <div className="flex items-center gap-1.5 text-[11px]">
               <span className="font-black text-amber-300">
@@ -396,9 +432,14 @@ export const WashizuMatchGame: React.FC = () => {
                 {kami.score.toLocaleString()}
               </span>
             </div>
-            <div className="flex flex-wrap justify-center gap-0.5">
+            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
               {kami.hand.map((t) => (
-                <MahjongTile key={t.uid} tile={toVisibleOpponentTile(t)} size="xs" />
+                <MahjongTile
+                  key={t.uid}
+                  tile={toVisibleOpponentTile(t)}
+                  size="xs"
+                  isYoko
+                />
               ))}
             </div>
             <MeldStrip melds={kami.melds} size="xs" />
@@ -415,16 +456,20 @@ export const WashizuMatchGame: React.FC = () => {
               />
             </div>
 
-            {/* 中段：左(上家の河) ─ 中央(卓コンパス) ─ 右(下家の河) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
-              <RiverGrid
-                discards={kami.discards}
-                lastDiscardUid={lastDiscardUid}
-                label="上家の河"
-              />
+            {/* 中段：左(上家の河：横向き) ─ 中央(卓コンパス) ─ 右(下家の河：横向き) */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <div className="sm:col-span-4 flex justify-end">
+                <RiverGrid
+                  discards={kami.discards}
+                  lastDiscardUid={lastDiscardUid}
+                  label="上家の河"
+                  vertical
+                  rtl
+                />
+              </div>
 
               {/* 雀魂風・中央卓コンパス */}
-              <div className="bg-slate-950/90 border-2 border-amber-500/50 rounded-2xl p-2.5 text-center space-y-1.5 shadow-inner">
+              <div className="sm:col-span-4 bg-slate-950/90 border-2 border-amber-500/50 rounded-2xl p-2.5 text-center space-y-1.5 shadow-inner">
                 <div className="flex items-center justify-between text-[10px] text-cyan-200 px-1">
                   <span className={match.currentTurnSeat === 2 ? 'text-amber-300 font-black' : ''}>
                     対:{getWashizuSeatWindLabel(2, match.dealerSeat)} {toimen.score.toLocaleString()}
@@ -458,11 +503,14 @@ export const WashizuMatchGame: React.FC = () => {
                 </div>
               </div>
 
-              <RiverGrid
-                discards={shimo.discards}
-                lastDiscardUid={lastDiscardUid}
-                label="下家の河"
-              />
+              <div className="sm:col-span-4 flex justify-start">
+                <RiverGrid
+                  discards={shimo.discards}
+                  lastDiscardUid={lastDiscardUid}
+                  label="下家の河"
+                  vertical
+                />
+              </div>
             </div>
 
             {/* 自分の河（中央下） */}
@@ -475,7 +523,7 @@ export const WashizuMatchGame: React.FC = () => {
             </div>
           </div>
 
-          {/* 右端：下家（CPU 1）の手牌 */}
+          {/* 右端：下家（CPU 1）の手牌（横向き縦並び） */}
           <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/25 border border-cyan-900/40 rounded-2xl p-2">
             <div className="flex items-center gap-1.5 text-[11px]">
               <span className="font-black text-amber-300">
@@ -486,9 +534,14 @@ export const WashizuMatchGame: React.FC = () => {
                 {shimo.score.toLocaleString()}
               </span>
             </div>
-            <div className="flex flex-wrap justify-center gap-0.5">
+            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
               {shimo.hand.map((t) => (
-                <MahjongTile key={t.uid} tile={toVisibleOpponentTile(t)} size="xs" />
+                <MahjongTile
+                  key={t.uid}
+                  tile={toVisibleOpponentTile(t)}
+                  size="xs"
+                  isYoko
+                />
               ))}
             </div>
             <MeldStrip melds={shimo.melds} size="xs" />
