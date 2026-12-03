@@ -7,18 +7,20 @@ import { MahjongRuleConfig } from '@/types/mahjong';
 import { MightyGame } from '@/components/MightyGame';
 import { MightyMatchGame } from '@/components/MightyMatchGame';
 import { WashizuGame } from '@/components/WashizuGame';
+import { WashizuMatchGame } from '@/components/WashizuMatchGame';
 import { TotenkoGame } from '@/components/TotenkoGame';
 import { MarchaoGame } from '@/components/MarchaoGame';
 
 const DISPLAY_RULES: MahjongRuleConfig['id'][] = [
-  'mighty',
   'washizu',
+  'mighty',
   'totenko',
   'marchao',
 ];
 
 export default function Home() {
-  const [activeRuleId, setActiveRuleId] = useState<MahjongRuleConfig['id']>('mighty');
+  const [activeRuleId, setActiveRuleId] = useState<MahjongRuleConfig['id']>('washizu');
+  const [washizuSubMode, setWashizuSubMode] = useState<'match' | 'puzzle'>('match');
   const [mightySubMode, setMightySubMode] = useState<'match' | 'solo'>('match');
   const activeRule = RULE_CONFIGS[activeRuleId];
 
@@ -163,7 +165,35 @@ export default function Home() {
             {mightySubMode === 'match' ? <MightyMatchGame /> : <MightyGame />}
           </div>
         )}
-        {activeRuleId === 'washizu' && <WashizuGame />}
+        {activeRuleId === 'washizu' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setWashizuSubMode('match')}
+                className={`px-4 py-2 rounded-xl text-xs font-black transition ${
+                  washizuSubMode === 'match'
+                    ? 'bg-cyan-400 text-slate-950 shadow-md'
+                    : 'bg-black/40 text-cyan-200 border border-cyan-800/60 hover:bg-cyan-950/60'
+                }`}
+              >
+                4人対局（CPU戦・東風戦）
+              </button>
+              <button
+                type="button"
+                onClick={() => setWashizuSubMode('puzzle')}
+                className={`px-4 py-2 rounded-xl text-xs font-black transition ${
+                  washizuSubMode === 'puzzle'
+                    ? 'bg-cyan-400 text-slate-950 shadow-md'
+                    : 'bg-black/40 text-cyan-200 border border-cyan-800/60 hover:bg-cyan-950/60'
+                }`}
+              >
+                当たり牌推理パズル
+              </button>
+            </div>
+            {washizuSubMode === 'match' ? <WashizuMatchGame /> : <WashizuGame />}
+          </div>
+        )}
         {activeRuleId === 'totenko' && <TotenkoGame />}
         {activeRuleId === 'marchao' && <MarchaoGame />}
       </main>

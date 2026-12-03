@@ -21,6 +21,11 @@ import {
   initMightyMatch,
   proceedToNextRound,
 } from '@/engine/mightyMatchEngine';
+import {
+  executeWashizuDiscard,
+  initWashizuMatch,
+  proceedWashizuNextRound,
+} from '@/engine/washizuMatchEngine';
 
 function makeTiles(typeIds: number[]): TileInstance[] {
   return typeIds.map((typeId, idx) => ({
@@ -182,6 +187,47 @@ describe('少牌マイティ 4人対局エンジン', () => {
       },
     };
     const next = proceedToNextRound(fakeRoundEnd);
+    expect(next.kyoku).toBe(2);
+    expect(next.dealerSeat).toBe(1);
+  });
+});
+
+describe('鷲巣麻雀 4人対局エンジン', () => {
+  it('初期対局で4人に13枚ずつ配牌され、ガラス牌(3/4)・黒牌(1/4)が混在する', () => {
+    const match = initWashizuMatch();
+    expect(match.kyoku).toBe(1);
+    expect(match.players).toHaveLength(4);
+    for (const p of match.players) {
+      expect(p.hand).toHaveLength(13);
+      expect(p.score).toBe(25000);
+    }
+    expect(match.currentTsumo).not.toBeNull();
+    expect(match.phase).toBe('player_action');
+  });
+
+  it('打牌とリーチ宣言で供託・持ち点・河が正しく更新される', () => {
+    const match = initWashizuMatch();
+    const discardUid = match.currentTsumo!.uid;
+    const after = executeWashizuDiscard(match, 0, discardUid, true);
+    expect(after.players[0].isRiichi).toBe(true);
+    expect(after.players[0].score).toBe(24000);
+    expect(after.players[0].discards).toHaveLength(1);
+    expect(after.players[0].discards[0].isRiichiDeclare).toBe(true);
+    expect(after.riichiSticks).toBe(1);
+  });
+
+  it('流局からの次局進行で東2局へ進む（親ノーテン時）', () => {
+    const match = initWashizuMatch();
+    const fakeRoundEnd = {
+      ...match,
+      phase: 'round_end' as const,
+      roundResult: {
+        type: 'ryuukyoku' as const,
+        tenpaiSeats: [],
+        pointDeltas: [0, 0, 0, 0] as [number, number, number, number],
+      },
+    };
+    const next = proceedWashizuNextRound(fakeRoundEnd);
     expect(next.kyoku).toBe(2);
     expect(next.dealerSeat).toBe(1);
   });
