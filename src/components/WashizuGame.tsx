@@ -99,9 +99,9 @@ export const WashizuGame: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* 上部コントロール・戦績バー */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-black/35 border border-cyan-800/50 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-300 rounded-lg p-3.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-cyan-300/80 mr-1">難易度:</span>
+          <span className="text-xs font-bold text-stone-600 mr-1">難易度:</span>
           {(
             [
               { id: 'easy', label: '初級 (黒牌1枚)' },
@@ -113,10 +113,10 @@ export const WashizuGame: React.FC = () => {
               key={d.id}
               type="button"
               onClick={() => setDifficulty(d.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`px-3 py-1.5 rounded text-xs font-bold border transition ${
                 difficulty === d.id
-                  ? 'bg-cyan-400 text-slate-950 shadow-md shadow-cyan-500/20'
-                  : 'bg-slate-900/80 text-cyan-200/80 hover:bg-slate-800 border border-cyan-800/50'
+                  ? 'bg-[#146c3f] text-white border-[#0f5430]'
+                  : 'bg-stone-100 text-stone-700 hover:bg-stone-200 border-stone-300'
               }`}
             >
               {d.label}
@@ -125,22 +125,22 @@ export const WashizuGame: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-4 text-xs font-bold">
-          <div className="flex items-center gap-1.5 text-amber-300">
+          <div className="flex items-center gap-1.5 text-amber-700">
             <Trophy className="w-4 h-4" />
             <span>正解数: {stats.solved}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-orange-400">
+          <div className="flex items-center gap-1.5 text-rose-700">
             <Flame className="w-4 h-4" />
             <span>連続正解: {stats.streak}</span>
           </div>
-          <span className="text-slate-400 hidden sm:inline">
+          <span className="text-stone-500 hidden sm:inline">
             最高連続: {stats.bestStreak}
           </span>
         </div>
       </div>
 
       {/* 透明牌麻雀卓 */}
-      <div className="mahjong-table-bg border-2 border-cyan-700/50 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-6">
+      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-4 sm:p-5 shadow-lg space-y-5 text-white">
         {/* 相手の手牌 */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">

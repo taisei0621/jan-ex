@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Trophy, Database, HardDrive, Send, RefreshCw } from 'lucide-react';
+import { Trophy, RefreshCw } from 'lucide-react';
 import {
   fetchLeaderboard,
   LeaderboardEntry,
@@ -12,7 +12,7 @@ import {
 interface LeaderboardPanelProps {
   ruleId: LeaderboardRuleId;
   ruleName: string;
-  scoreUnit?: string; // 例: '点', '問', '枚'
+  scoreUnit?: string;
   latestScore?: {
     score: number;
     rankName: string;
@@ -79,38 +79,24 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   };
 
   return (
-    <section className="bg-black/35 border border-emerald-800/50 rounded-2xl p-4 sm:p-5 space-y-4">
+    <section className="bg-white border border-stone-300 rounded-lg p-4 space-y-3 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-amber-400" />
-          <h3 className="text-sm sm:text-base font-black text-white">
-            {ruleName} 全国ランキング TOP 10
+          <Trophy className="w-4 h-4 text-amber-600" />
+          <h3 className="text-sm font-bold text-slate-900">
+            {ruleName} ランキング TOP 10
           </h3>
         </div>
 
         <div className="flex items-center gap-2">
-          <span
-            className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1 border ${
-              source === 'supabase'
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-slate-800 text-slate-300 border-slate-600'
-            }`}
-          >
-            {source === 'supabase' ? (
-              <>
-                <Database className="w-3 h-3" /> Supabase 接続中
-              </>
-            ) : (
-              <>
-                <HardDrive className="w-3 h-3" /> ローカルモード（ENV未設定時フォールバック）
-              </>
-            )}
+          <span className="text-[11px] px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-300">
+            {source === 'supabase' ? 'Supabase 同期' : 'ローカル保存'}
           </span>
           <button
             type="button"
             onClick={load}
             disabled={loading}
-            className="p-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-800/60 text-emerald-200 transition"
+            className="p-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 transition"
             title="ランキングを再読み込み"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -118,18 +104,17 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
         </div>
       </div>
 
-      {/* 最新スコア登録フォーム */}
       {latestScore && (
         <form
           onSubmit={handleSubmit}
-          className="bg-amber-950/35 border border-amber-500/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="bg-amber-50 border border-amber-300 rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="text-xs">
-            <span className="text-amber-300 font-black">
+            <span className="text-amber-900 font-bold">
               今回の記録: {latestScore.score.toLocaleString()}
               {scoreUnit}（{latestScore.rankName}）
             </span>
-            <p className="text-emerald-200/75 mt-0.5 truncate max-w-md">
+            <p className="text-stone-600 mt-0.5 truncate max-w-md">
               {latestScore.detailSummary}
             </p>
           </div>
@@ -140,53 +125,53 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
               onChange={(e) => setPlayerName(e.target.value)}
               maxLength={20}
               placeholder="雀士名"
-              className="px-2.5 py-1.5 rounded-lg bg-black/50 border border-emerald-700/60 text-xs text-white focus:outline-none focus:border-amber-400 w-32"
+              className="px-2.5 py-1.5 rounded bg-white border border-stone-300 text-xs text-slate-900 focus:outline-none focus:border-[#146c3f] w-32"
             />
             <button
               type="submit"
               disabled={submitting || currentScoreKey === submittedKey}
-              className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 text-xs font-black flex items-center gap-1 transition"
+              className="px-3.5 py-1.5 rounded bg-[#146c3f] hover:bg-[#0f5430] disabled:bg-stone-300 disabled:text-stone-500 text-white text-xs font-bold transition"
             >
-              <Send className="w-3.5 h-3.5" />
-              {currentScoreKey === submittedKey ? '登録済み' : 'ランキング登録'}
+              {currentScoreKey === submittedKey ? '登録済み' : '登録する'}
             </button>
           </div>
         </form>
       )}
 
-      {/* ランキング一覧 */}
       {entries.length === 0 ? (
-        <p className="text-xs text-slate-400 py-2">
-          まだランキング記録がありません。アガリを達成して最初の記録を登録しましょう！
+        <p className="text-xs text-stone-500 py-1">
+          まだランキング記録がありません。終局すると記録を登録できます。
         </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-emerald-800/60 text-emerald-300/70">
-                <th className="py-2 pr-3">順位</th>
-                <th className="py-2 pr-3">雀士名</th>
-                <th className="py-2 pr-3">スコア</th>
-                <th className="py-2 pr-3">役・詳細</th>
-                <th className="py-2">登録日</th>
+              <tr className="border-b border-stone-200 text-stone-500">
+                <th className="py-1.5 pr-3">順位</th>
+                <th className="py-1.5 pr-3">雀士名</th>
+                <th className="py-1.5 pr-3">スコア</th>
+                <th className="py-1.5 pr-3">詳細</th>
+                <th className="py-1.5">日付</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-emerald-900/40">
+            <tbody className="divide-y divide-stone-100">
               {entries.map((entry, idx) => (
-                <tr key={entry.id} className="hover:bg-white/5">
-                  <td className="py-2 pr-3 font-black text-amber-300">#{idx + 1}</td>
-                  <td className="py-2 pr-3 font-bold text-white">{entry.player_name}</td>
-                  <td className="py-2 pr-3 font-black text-amber-200">
+                <tr key={entry.id} className="hover:bg-stone-50">
+                  <td className="py-1.5 pr-3 font-bold text-amber-700">#{idx + 1}</td>
+                  <td className="py-1.5 pr-3 font-bold text-slate-900">
+                    {entry.player_name}
+                  </td>
+                  <td className="py-1.5 pr-3 font-bold text-slate-800">
                     {entry.score.toLocaleString()}
                     {scoreUnit}{' '}
-                    <span className="text-[10px] font-semibold text-emerald-300">
+                    <span className="text-[10px] font-normal text-stone-500">
                       ({entry.rank_name})
                     </span>
                   </td>
-                  <td className="py-2 pr-3 text-emerald-200/80 max-w-xs truncate">
+                  <td className="py-1.5 pr-3 text-stone-600 max-w-xs truncate">
                     {entry.detail_summary}
                   </td>
-                  <td className="py-2 text-slate-400">
+                  <td className="py-1.5 text-stone-400">
                     {new Date(entry.created_at).toLocaleDateString('ja-JP')}
                   </td>
                 </tr>
