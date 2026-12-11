@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { RotateCcw, CheckCircle2, Trophy, Eye, SkipForward } from 'lucide-react';
+import { RotateCcw, CheckCircle2, Trophy, Eye, SkipForward, Play } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
 import { TILE_NAMES } from '@/engine/tiles';
 import { getDoraFromIndicator } from '@/engine/mightyEngine';
@@ -214,7 +214,6 @@ export const WashizuMatchGame: React.FC = () => {
   const lastRecordedMatchRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setMatch(initWashizuMatch());
     setPlayerStats(loadPlayerStats());
   }, []);
 
@@ -506,7 +505,54 @@ export const WashizuMatchGame: React.FC = () => {
     setMatch(proceedWashizuNextRound(match));
   };
 
-  if (!match) return null;
+  if (!match) {
+    return (
+      <div className="space-y-4">
+        <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-6 sm:p-10 shadow-lg text-center text-white space-y-5">
+          <div className="space-y-2 max-w-lg mx-auto">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+              透明牌麻雀　4人東風戦
+            </h2>
+            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+              全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
+              <br className="hidden sm:inline" />
+              透けて見える相手の手牌と河を読み切り、東風戦（25,000点持ち）を制しましょう。
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2 text-[11px] text-emerald-100">
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              ポン・チー・カン対応
+            </span>
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              立直中 自動ツモ切り
+            </span>
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              局終了時 黒牌オープン
+            </span>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={handleRestartMatch}
+              className="px-8 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-base shadow-md inline-flex items-center gap-2 transition"
+            >
+              <Play className="w-5 h-5 fill-current" />
+              対局開始
+            </button>
+          </div>
+        </div>
+
+        <PlayerStatsPanel
+          stats={playerStats}
+          onReset={() => setPlayerStats(resetPlayerStats())}
+        />
+
+        <LeaderboardPanel ruleId="washizu" ruleName="透明牌麻雀" scoreUnit="点" />
+      </div>
+    );
+  }
 
   const human = match.players[0];
   const shimo = match.players[1]; // 右
@@ -544,6 +590,13 @@ export const WashizuMatchGame: React.FC = () => {
             />
             1クリック打牌
           </label>
+          <button
+            type="button"
+            onClick={() => setMatch(null)}
+            className="px-3 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold transition"
+          >
+            ロビーへ
+          </button>
           <button
             type="button"
             onClick={handleRestartMatch}
