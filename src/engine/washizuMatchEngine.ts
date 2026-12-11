@@ -554,6 +554,127 @@ export function getWashizuPlayerWaits(
 }
 
 /**
+ * 正確なシャンテン数計算（一般手＋七対子）
+ * 0 = テンパイ、1 = イーシャンテン、...
+ */
+export function calculateShanten(counts: number[], meldCount = 0): number {
+  let minShanten = 8;
+
+  // 1. 七対子シャンテン（メンゼンのみ）
+  if (meldCount === 0) {
+    let pairs = 0;
+    let kinds = 0;
+    for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
+      if (counts[i] >= 2) pairs++;
+      if (counts[i] >= 1) kinds++;
+    }
+    const chiiShanten = 6 - pairs + Math.max(0, 7 - kinds);
+    if (chiiShanten < minShanten) minShanten = chiiShanten;
+  }
+
+  // 2. 一般手（4面子1雀頭）
+  const work = [...counts];
+  const maxMentsu = 4 - meldCount;
+
+  function scanMentsu(
+    idx: number,
+    mentsu: number,
+    taatsu: number,
+    hasHead: boolean
+  ) {
+    while (idx < TOTAL_TILE_TYPES && work[idx] === 0) idx++;
+    if (idx >= TOTAL_TILE_TYPES) {
+      const usefulTaatsu = Math.min(taatsu, maxMentsu - mentsu);
+      const s = 2 * maxMentsu - 2 * mentsu - usefulTaatsu - (hasHead ? 1 : 0);
+      if (s < minShanten) minShanten = s;
+      return;
+    }
+
+    // 枝刈り：理論上の最小シャンテンが現在値以上なら打ち切り
+    const remainingTiles = work.reduce((a, b) => a + b, 0);
+    const maxPossibleMentsu = Math.min(maxMentsu, mentsu + Math.floor(remainingTiles / 3));
+    const lowerBound = 2 * maxMentsu - 2 * maxPossibleMentsu - (maxMentsu - maxPossibleMentsu) - 1;
+    if (lowerBound >= minShanten) return;
+
+    // 刻子
+    if (work[idx] >= 3) {
+      work[idx] -= 3;
+      scanMentsu(idx, mentsu + 1, taatsu, hasHead);
+      work[idx] += 3;
+    }
+
+    // 順子
+    if (!isHonor(idx) && getNumber(idx) <= 7 && work[idx + 1] > 0 && work[idx + 2] > 0) {
+      work[idx]--;
+      work[idx + 1]--;
+      work[idx + 2]--;
+      scanMentsu(idx, mentsu + 1, taatsu, hasHead);
+      work[idx]++;
+      work[idx + 1]++;
+      work[idx + 2]++;
+    }
+
+    // 対子（雀頭または塔子）
+    if (work[idx] >= 2) {
+      work[idx] -= 2;
+      if (!hasHead) {
+        scanMentsu(idx, mentsu, taatsu, true);
+      }
+      if (mentsu + taatsu < maxMentsu) {
+        scanMentsu(idx, mentsu, taatsu + 1, hasHead);
+      }
+      work[idx] += 2;
+    }
+
+    // 両面・辺張塔子
+    if (!isHonor(idx) && getNumber(idx) <= 8 && work[idx + 1] > 0 && mentsu + taatsu < maxMentsu) {
+      work[idx]--;
+      work[idx + 1]--;
+      scanMentsu(idx, mentsu, taatsu + 1, hasHead);
+      work[idx]++;
+      work[idx + 1]++;
+    }
+
+    // 嵌張塔子
+    if (!isHonor(idx) && getNumber(idx) <= 7 && work[idx + 2] > 0 && mentsu + taatsu < maxMentsu) {
+      work[idx]--;
+      work[idx + 2]--;
+      scanMentsu(idx, mentsu, taatsu + 1, hasHead);
+      work[idx]++;
+      work[idx + 2]++;
+    }
+
+    // この牌を孤立牌としてスキップ
+    const saved = work[idx];
+    work[idx] = 0;
+    scanMentsu(idx + 1, mentsu, taatsu, hasHead);
+    work[idx] = saved;
+  }
+
+  scanMentsu(0, 0, 0, false);
+  return minShanten;
+}
+
+/**
+ * 残り手牌の有効牌（受け入れ枚数）を計算
+ */
+function countUkeire(counts: number[], meldCount: number, visibleCounts: number[]): number {
+  const baseShanten = calculateShanten(counts, meldCount);
+  let ukeire = 0;
+  for (let t = 0; t < TOTAL_TILE_TYPES; t++) {
+    const used = visibleCounts[t] || 0;
+    const remain = 4 - Math.max(counts[t], used);
+    if (remain <= 0 || counts[t] >= 4) continue;
+    counts[t]++;
+    if (calculateShanten(counts, meldCount) < baseShanten) {
+      ukeire += remain;
+    }
+    counts[t]--;
+  }
+  return ukeire;
+}
+
+/**
  * 他家の打牌に対して、指定プレイヤーが実行可能な鳴き（ロン・ポン・チー・大明槓）を判定
  */
 export function getAvailableCallsForPlayer(
@@ -703,28 +824,8 @@ export function executeCall(
   };
 }
 
-function scoreHandShape(counts: number[], doraTileId: TileTypeId): number {
-  let score = 0;
-  for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
-    const c = counts[i];
-    if (c === 0) continue;
-    if (i === doraTileId) score += c * 3;
-    if (c >= 3) score += 28;
-    else if (c === 2) score += 14;
-
-    if (!isHonor(i)) {
-      const n = getNumber(i);
-      if (n <= 7 && counts[i + 1] > 0 && counts[i + 2] > 0) score += 18;
-      if (n <= 8 && counts[i + 1] > 0) score += 8;
-      if (n <= 7 && counts[i + 2] > 0) score += 4;
-      if (n >= 3 && n <= 7) score += c * 2;
-    }
-  }
-  return score;
-}
-
 /**
- * CPUが捨てる牌とリーチ可否を決定（副露後のツモなし打牌にも対応）
+ * 牌効率（シャンテン数最小＋受け入れ枚数最大）＋リーチ者へのベタオリでCPU打牌を決定
  */
 export function chooseWashizuCpuDiscard(
   state: WashizuMatchState,
@@ -739,20 +840,75 @@ export function chooseWashizuCpuDiscard(
   const allTiles = tsumo ? [...player.hand, tsumo] : [...player.hand];
   const doraTileId = getDoraFromIndicator(state.doraIndicator);
 
-  let bestUid = allTiles[allTiles.length - 1].uid;
-  let bestHeuristic = -Infinity;
+  // 卓上で見えている牌（自分の手牌＋全員の河＋全員の副露＋ドラ表示牌＋他家のガラス牌）
+  const visibleCounts = new Array(TOTAL_TILE_TYPES).fill(0);
+  visibleCounts[state.doraIndicator]++;
+  for (const t of allTiles) visibleCounts[t.typeId]++;
+  for (const p of state.players) {
+    for (const d of p.discards) visibleCounts[d.tile.typeId]++;
+    for (const m of p.melds) {
+      for (const t of m.tiles) visibleCounts[t.typeId]++;
+    }
+    if (p.seat !== seat) {
+      for (const t of p.hand) {
+        if (t.isGlass) visibleCounts[t.typeId]++;
+      }
+    }
+  }
 
-  for (const candidate of allTiles) {
+  // 他家にリーチ者がいるか・現物セットを収集
+  const riichiOpponents = state.players.filter((p) => p.seat !== seat && p.isRiichi);
+  const safeTiles = new Set<TileTypeId>();
+  for (const opp of riichiOpponents) {
+    for (const d of opp.discards) safeTiles.add(d.tile.typeId);
+  }
+
+  // 各打牌候補のシャンテン数を計算
+  const evaluated = allTiles.map((candidate) => {
     const remaining = allTiles.filter((t) => t.uid !== candidate.uid);
     const counts = toCountArray(remaining);
-    let h = scoreHandShape(counts, doraTileId);
-    if (candidate.isRed) h -= 5;
-    if (candidate.typeId === doraTileId) h -= 4;
-    if (!candidate.isGlass) h -= 2;
+    const shanten = calculateShanten(counts, player.melds.length);
+    return { candidate, remaining, counts, shanten };
+  });
 
-    if (h > bestHeuristic) {
-      bestHeuristic = h;
-      bestUid = candidate.uid;
+  const minShanten = Math.min(...evaluated.map((e) => e.shanten));
+
+  // リーチ者がいて、かつ自分が2シャンテン以上ならベタオリ（現物・字牌優先）
+  if (riichiOpponents.length > 0 && minShanten >= 2) {
+    let bestSafeUid = allTiles[allTiles.length - 1].uid;
+    let bestSafety = -Infinity;
+    for (const e of evaluated) {
+      let safety = 0;
+      if (safeTiles.has(e.candidate.typeId)) safety += 100;
+      if (visibleCounts[e.candidate.typeId] >= 4) safety += 80;
+      if (isHonor(e.candidate.typeId)) safety += 25 + visibleCounts[e.candidate.typeId] * 10;
+      if (isTerminal(e.candidate.typeId)) safety += 10;
+      if (e.candidate.isRed || e.candidate.typeId === doraTileId) safety -= 15;
+      if (safety > bestSafety) {
+        bestSafety = safety;
+        bestSafeUid = e.candidate.uid;
+      }
+    }
+    return { discardUid: bestSafeUid, shouldRiichi: false };
+  }
+
+  // 最短シャンテン候補の中から受け入れ枚数・ドラ・黒牌温存で最善手を選ぶ
+  const bestCandidates = evaluated.filter((e) => e.shanten === minShanten);
+  let bestUid = bestCandidates[0].candidate.uid;
+  let bestScore = -Infinity;
+
+  for (const e of bestCandidates) {
+    const ukeire = countUkeire(e.counts, player.melds.length, visibleCounts);
+    let score = ukeire * 10;
+    if (safeTiles.has(e.candidate.typeId)) score += 6;
+    if (e.candidate.isRed) score -= 12;
+    if (e.candidate.typeId === doraTileId) score -= 10;
+    if (!e.candidate.isGlass) score -= 4; // 黒牌は隠せるのでやや残す
+    if (isHonor(e.candidate.typeId)) score += 2; // 孤立字牌はやや切りやすい
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestUid = e.candidate.uid;
     }
   }
 
@@ -760,6 +916,7 @@ export function chooseWashizuCpuDiscard(
   if (
     player.melds.length === 0 &&
     player.score >= 1000 &&
+    minShanten === 0 &&
     state.wallIndex < state.deadWallEndIndex - 4
   ) {
     const remaining = allTiles.filter((t) => t.uid !== bestUid);
@@ -992,10 +1149,11 @@ export function executeWashizuDiscard(
     }
   }
 
-  // 3. CPUのポン判断（役牌のポンを優先）
+  // 3. CPUの鳴き判断（役牌ポン・タンヤオ/テンパイ前進時のポン・チー）
   for (let offset = 1; offset <= 3; offset++) {
     const checkSeat = ((seat + offset) % 4) as SeatIndex;
     if (checkSeat === 0) continue;
+    const cpu = baseAfterDiscard.players[checkSeat];
     const cpuCalls = getAvailableCallsForPlayer(
       baseAfterDiscard,
       checkSeat,
@@ -1007,8 +1165,32 @@ export function executeWashizuDiscard(
       tid >= 31 ||
       tid === state.roundWind ||
       tid === getWashizuSeatWind(checkSeat, state.dealerSeat);
-    if (cpuCalls.canPon && isYakuhai) {
+
+    if (cpuCalls.canPon && (isYakuhai || cpu.melds.length > 0)) {
       return executeCall(baseAfterDiscard, checkSeat, 'pon');
+    }
+
+    // すでに役が確定している（役牌副露済み、またはタンヤオ手）ならチーでテンパイ前進
+    const hasYakuhaiMeld = cpu.melds.some((m) => {
+      const mTid = m.tiles[0].typeId;
+      return (
+        mTid >= 31 ||
+        mTid === state.roundWind ||
+        mTid === getWashizuSeatWind(checkSeat, state.dealerSeat)
+      );
+    });
+    if (cpuCalls.chiOptions.length > 0 && hasYakuhaiMeld) {
+      const curShanten = calculateShanten(toCountArray(cpu.hand), cpu.melds.length);
+      for (const opt of cpuCalls.chiOptions) {
+        const after = executeCall(baseAfterDiscard, checkSeat, 'chi', opt);
+        const afterShanten = calculateShanten(
+          toCountArray(after.players[checkSeat].hand),
+          after.players[checkSeat].melds.length
+        );
+        if (afterShanten < curShanten) {
+          return after;
+        }
+      }
     }
   }
 

@@ -22,6 +22,8 @@ import {
   proceedToNextRound,
 } from '@/engine/mightyMatchEngine';
 import {
+  calculateShanten,
+  chooseWashizuCpuDiscard,
   evaluateWashizuWin,
   executeCall,
   executeWashizuDiscard,
@@ -286,5 +288,28 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     );
     expect(winRes).not.toBeNull();
     expect(winRes?.yaku.some((y) => y.name === '役牌・白')).toBe(true);
+  });
+
+  it('CPUがシャンテン数・受け入れ枚数に基づいてテンパイ打牌（リーチ）を正確に選ぶ', () => {
+    const match = initWashizuMatch();
+    // 123m 456p 789s 55p + 23s + 孤立の北(30) → 北を切ってテンパイ＆リーチ
+    const hand13 = makeTiles([0, 1, 2, 12, 13, 14, 24, 25, 26, 13, 13, 19, 20]);
+    const tsumoNorth: TileInstance = { uid: 'north-30', typeId: 30, isGlass: true };
+    const testState = {
+      ...match,
+      currentTurnSeat: 1 as const,
+      currentTsumo: tsumoNorth,
+      players: match.players.map((p, i) =>
+        i === 1 ? { ...p, hand: hand13, melds: [] } : p
+      ) as typeof match.players,
+    };
+
+    const counts = new Array(34).fill(0);
+    hand13.forEach((t) => counts[t.typeId]++);
+    expect(calculateShanten(counts, 0)).toBe(0);
+
+    const decision = chooseWashizuCpuDiscard(testState, 1);
+    expect(decision.discardUid).toBe('north-30');
+    expect(decision.shouldRiichi).toBe(true);
   });
 });
