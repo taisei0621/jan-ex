@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { RotateCcw, CheckCircle2, Trophy, Eye, SkipForward } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
@@ -25,6 +25,14 @@ import {
 } from '@/engine/washizuMatchEngine';
 import { MahjongTile } from './MahjongTile';
 import { LeaderboardPanel } from './LeaderboardPanel';
+import { PlayerStatsPanel } from './PlayerStatsPanel';
+import {
+  INITIAL_PLAYER_STATS,
+  loadPlayerStats,
+  resetPlayerStats,
+  savePlayerStats,
+  WashizuPlayerStats,
+} from '@/lib/playerStats';
 
 function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
   return tile.isGlass ? tile : { ...tile, isBack: true };
@@ -201,9 +209,13 @@ export const WashizuMatchGame: React.FC = () => {
   const [riichiArmed, setRiichiArmed] = useState(false);
   const [oneClickDiscard, setOneClickDiscard] = useState(true);
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
+  const [playerStats, setPlayerStats] = useState<WashizuPlayerStats>(INITIAL_PLAYER_STATS);
+  const lastRecordedRoundRef = useRef<string | null>(null);
+  const lastRecordedMatchRef = useRef<string | null>(null);
 
   useEffect(() => {
     setMatch(initWashizuMatch());
+    setPlayerStats(loadPlayerStats());
   }, []);
 
   const doraTileId = useMemo(
@@ -239,6 +251,72 @@ export const WashizuMatchGame: React.FC = () => {
     }, 420);
 
     return () => clearTimeout(timer);
+  }, [match]);
+
+  // 局終了・終局時の戦績自動記録（二重計上防止）
+  useEffect(() => {
+    if (!match) return;
+
+    if (match.phase === 'round_end' && match.roundResult) {
+      const roundKey = `${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
+      if (lastRecordedRoundRef.current !== roundKey) {
+        lastRecordedRoundRef.current = roundKey;
+        const human = match.players[0];
+        const rr = match.roundResult;
+
+        setPlayerStats((prev) => {
+          const next: WashizuPlayerStats = {
+            ...prev,
+            roundsPlayed: prev.roundsPlayed + 1,
+            riichiRounds: prev.riichiRounds + (human.isRiichi ? 1 : 0),
+            meldRounds: prev.meldRounds + (human.melds.length > 0 ? 1 : 0),
+          };
+          if (rr.type === 'agari' && rr.agari) {
+            if (rr.agari.winnerSeat === 0) {
+              next.wins += 1;
+              if (rr.agari.loserSeat === null) next.tsumoWins += 1;
+              else next.ronWins += 1;
+              next.totalWinPoints += rr.agari.scoreResult.points;
+              next.bestRoundPoints = Math.max(
+                next.bestRoundPoints,
+                rr.agari.scoreResult.points
+              );
+              if (rr.agari.scoreResult.yaku.some((y) => y.isYakuman)) {
+                next.yakumanCount += 1;
+              }
+            } else if (rr.agari.loserSeat === 0) {
+              next.dealIns += 1;
+            }
+          }
+          savePlayerStats(next);
+          return next;
+        });
+      }
+    }
+
+    if (match.phase === 'match_end') {
+      const matchKey = `end-${match.kyoku}-${match.turnCount}-${match.players[0].score}`;
+      if (lastRecordedMatchRef.current !== matchKey) {
+        lastRecordedMatchRef.current = matchKey;
+        const sorted = [...match.players].sort((a, b) => b.score - a.score);
+        const rankIdx = sorted.findIndex((p) => p.seat === 0);
+        if (rankIdx >= 0 && rankIdx < 4) {
+          setPlayerStats((prev) => {
+            const nextPlacements: [number, number, number, number] = [
+              ...prev.placements,
+            ];
+            nextPlacements[rankIdx] += 1;
+            const next: WashizuPlayerStats = {
+              ...prev,
+              matchesPlayed: prev.matchesPlayed + 1,
+              placements: nextPlacements,
+            };
+            savePlayerStats(next);
+            return next;
+          });
+        }
+      }
+    }
   }, [match]);
 
   // 自分のツモ和了判定
@@ -969,6 +1047,12 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* プレイヤー戦績パネル */}
+      <PlayerStatsPanel
+        stats={playerStats}
+        onReset={() => setPlayerStats(resetPlayerStats())}
+      />
 
       {/* ランキング */}
       <LeaderboardPanel

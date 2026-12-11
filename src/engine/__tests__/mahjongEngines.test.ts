@@ -31,6 +31,7 @@ import {
   initWashizuMatch,
   proceedWashizuNextRound,
 } from '@/engine/washizuMatchEngine';
+import { computeDerivedStats, INITIAL_PLAYER_STATS } from '@/lib/playerStats';
 
 function makeTiles(typeIds: number[]): TileInstance[] {
   return typeIds.map((typeId, idx) => ({
@@ -311,5 +312,29 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     const decision = chooseWashizuCpuDiscard(testState, 1);
     expect(decision.discardUid).toBe('north-30');
     expect(decision.shouldRiichi).toBe(true);
+  });
+});
+
+describe('プレイヤー戦績集計', () => {
+  it('平均着順・和了率・放銃率・平均和了点が正しく算出される', () => {
+    const derived = computeDerivedStats({
+      ...INITIAL_PLAYER_STATS,
+      matchesPlayed: 4,
+      placements: [2, 1, 0, 1], // (1*2 + 2*1 + 4*1) / 4 = 2.00
+      roundsPlayed: 20,
+      wins: 5,
+      dealIns: 2,
+      riichiRounds: 6,
+      meldRounds: 4,
+      totalWinPoints: 32000,
+    });
+    expect(derived.avgPlacement).toBe(2.0);
+    expect(derived.topRate).toBe(50);
+    expect(derived.rentaiRate).toBe(75);
+    expect(derived.winRate).toBe(25);
+    expect(derived.dealInRate).toBe(10);
+    expect(derived.riichiRate).toBe(30);
+    expect(derived.meldRate).toBe(20);
+    expect(derived.avgWinPoints).toBe(6400);
   });
 });
