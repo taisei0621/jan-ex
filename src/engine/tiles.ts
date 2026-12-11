@@ -90,6 +90,10 @@ export function sortTiles(tiles: TileInstance[]): TileInstance[] {
     if (a.isWildcard && !b.isWildcard) return 1;
     if (!a.isWildcard && b.isWildcard) return -1;
     if (a.typeId !== b.typeId) return a.typeId - b.typeId;
+    // 同じ牌種内ではガラス牌を先、黒牌(isGlass === false)を外側(後ろ)に配置
+    const aBlack = a.isGlass === false ? 1 : 0;
+    const bBlack = b.isGlass === false ? 1 : 0;
+    if (aBlack !== bBlack) return aBlack - bBlack;
     return (a.isRed ? 1 : 0) - (b.isRed ? 1 : 0);
   });
 }

@@ -496,7 +496,7 @@ export const WashizuMatchGame: React.FC = () => {
             )}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <div className="flex flex-wrap justify-center gap-0.5">
+            <div className="flex flex-row-reverse flex-wrap justify-center gap-0.5">
               {toimen.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -621,7 +621,7 @@ export const WashizuMatchGame: React.FC = () => {
                 {shimo.score.toLocaleString()}
               </span>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
+            <div className="flex flex-wrap lg:flex-col-reverse gap-0.5 justify-center items-center">
               {shimo.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -886,6 +886,40 @@ export const WashizuMatchGame: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+
+            {/* 全他家の黒牌オープン（局終了時の答え合わせ） */}
+            <div className="bg-black/30 border border-stone-700 rounded p-3 space-y-2">
+              <p className="text-xs font-bold text-amber-300">
+                黒牌オープン（他家の手牌公開 ※金枠が隠されていた黒牌）
+              </p>
+              <div className="space-y-2">
+                {([1, 2, 3] as SeatIndex[]).map((seat) => {
+                  const opp = match.players[seat];
+                  return (
+                    <div key={seat} className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold text-stone-300 w-20 shrink-0">
+                        {opp.name}:
+                      </span>
+                      <div className="flex flex-wrap gap-0.5">
+                        {opp.hand.map((t) => (
+                          <div
+                            key={t.uid}
+                            className={
+                              !t.isGlass
+                                ? 'ring-2 ring-amber-400 rounded-[4px]'
+                                : ''
+                            }
+                          >
+                            <MahjongTile tile={t} size="xs" />
+                          </div>
+                        ))}
+                      </div>
+                      <MeldStrip melds={opp.melds} size="xs" />
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex justify-end">

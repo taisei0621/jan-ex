@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TileInstance } from '@/types/mahjong';
-import { createShuffledWall, getTileImagePath } from '@/engine/tiles';
+import { createShuffledWall, getTileImagePath, sortTiles } from '@/engine/tiles';
 import { evaluateMightyAgari, getMightyWaitingTiles } from '@/engine/mightyEngine';
 import {
   createWashizuDeck,
@@ -49,6 +49,16 @@ describe('pai-images タイル画像マッピング', () => {
 
   it('通常牌山は136枚生成される', () => {
     expect(createShuffledWall(true)).toHaveLength(136);
+  });
+
+  it('同種牌の並び替えで黒牌(isGlass: false)がガラス牌の間に挟まらず外側に配置される', () => {
+    const tiles: TileInstance[] = [
+      { uid: 'g1', typeId: 13, isGlass: true },
+      { uid: 'b1', typeId: 13, isGlass: false },
+      { uid: 'g2', typeId: 13, isGlass: true },
+    ];
+    const sorted = sortTiles(tiles);
+    expect(sorted.map((t) => t.uid)).toEqual(['g1', 'g2', 'b1']);
   });
 });
 
