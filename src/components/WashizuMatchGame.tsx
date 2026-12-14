@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { RotateCcw, CheckCircle2, Trophy, Eye, SkipForward, Play } from 'lucide-react';
+import { RotateCcw, CheckCircle2, Trophy, Eye, SkipForward, Play, History } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
 import { TILE_NAMES } from '@/engine/tiles';
 import { getDoraFromIndicator } from '@/engine/mightyEngine';
@@ -26,6 +26,16 @@ import {
 import { MahjongTile } from './MahjongTile';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { PlayerStatsPanel } from './PlayerStatsPanel';
+import { PaifuViewer } from './PaifuViewer';
+import {
+  clearPaifuRecords,
+  createPaifuSnapshot,
+  describePaifuTransition,
+  loadPaifuRecords,
+  PaifuRoundRecord,
+  PaifuStep,
+  savePaifuRecord,
+} from '@/lib/paifu';
 import {
   INITIAL_PLAYER_STATS,
   loadPlayerStats,
@@ -217,20 +227,62 @@ export const WashizuMatchGame: React.FC = () => {
     kind: 'riichi' | 'pon' | 'chi' | 'kan';
   } | null>(null);
   const [playerStats, setPlayerStats] = useState<WashizuPlayerStats>(INITIAL_PLAYER_STATS);
+  const [paifuRecords, setPaifuRecords] = useState<PaifuRoundRecord[]>([]);
+  const [activePaifu, setActivePaifu] = useState<PaifuRoundRecord | null>(null);
   const lastRecordedRoundRef = useRef<string | null>(null);
   const lastRecordedMatchRef = useRef<string | null>(null);
+  const lastSavedPaifuKeyRef = useRef<string | null>(null);
+  const currentRoundStepsRef = useRef<PaifuStep[]>([]);
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
 
   useEffect(() => {
     setPlayerStats(loadPlayerStats());
+    setPaifuRecords(loadPaifuRecords());
   }, []);
 
-  // 立直・鳴き（ポン/チー/カン）発生時に分かりやすい通知バナーを表示
+  // 立直・鳴き（ポン/チー/カン）発生時に分かりやすい通知バナーを表示 ＋ 牌譜自動記録
   useEffect(() => {
     const prev = prevMatchRef.current;
     prevMatchRef.current = match;
-    if (!prev || !match) return;
-    if (prev.kyoku !== match.kyoku || prev.honba !== match.honba) {
+    if (!match) {
+      currentRoundStepsRef.current = [];
+      return;
+    }
+
+    const isNewRound =
+      !prev || prev.kyoku !== match.kyoku || prev.honba !== match.honba;
+    if (isNewRound) {
+      currentRoundStepsRef.current = [
+        {
+          index: 0,
+          label: describePaifuTransition(null, match),
+          snapshot: createPaifuSnapshot(match),
+        },
+      ];
+    } else if (match.phase !== 'match_end') {
+      currentRoundStepsRef.current.push({
+        index: currentRoundStepsRef.current.length,
+        label: describePaifuTransition(prev, match),
+        snapshot: createPaifuSnapshot(match),
+      });
+    }
+
+    if (match.phase === 'round_end' && match.roundResult) {
+      const paifuKey = `${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
+      if (lastSavedPaifuKeyRef.current !== paifuKey) {
+        lastSavedPaifuKeyRef.current = paifuKey;
+        const endLabel = describePaifuTransition(prev, match);
+        const rec: PaifuRoundRecord = {
+          id: `paifu-${Date.now()}-${match.kyoku}-${match.honba}`,
+          title: `東${match.kyoku}局 ${match.honba}本場 — ${endLabel}`,
+          createdAt: new Date().toISOString(),
+          steps: [...currentRoundStepsRef.current],
+        };
+        setPaifuRecords(savePaifuRecord(rec));
+      }
+    }
+
+    if (!prev || prev.kyoku !== match.kyoku || prev.honba !== match.honba) {
       setCallBanner(null);
       return;
     }
@@ -557,6 +609,12 @@ export const WashizuMatchGame: React.FC = () => {
     setMatch(proceedWashizuNextRound(match));
   };
 
+  if (activePaifu) {
+    return (
+      <PaifuViewer record={activePaifu} onClose={() => setActivePaifu(null)} />
+    );
+  }
+
   if (!match) {
     return (
       <div className="space-y-4">
@@ -580,7 +638,7 @@ export const WashizuMatchGame: React.FC = () => {
               立直中 自動ツモ切り
             </span>
             <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              局終了時 黒牌オープン
+              牌譜リプレイ（全オープン可）
             </span>
           </div>
 
@@ -595,6 +653,55 @@ export const WashizuMatchGame: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* 過去の牌譜一覧 */}
+        <section className="bg-white border border-stone-300 rounded-lg p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#146c3f]" />
+              <h3 className="text-sm font-bold text-slate-900">
+                過去の牌譜（直近{paifuRecords.length}局）
+              </h3>
+            </div>
+            {paifuRecords.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPaifuRecords(clearPaifuRecords())}
+                className="text-[11px] text-stone-500 hover:text-stone-800 underline"
+              >
+                履歴削除
+              </button>
+            )}
+          </div>
+          {paifuRecords.length === 0 ? (
+            <p className="text-xs text-stone-500">
+              まだ牌譜がありません。1局打つと自動で保存され、CPUの手牌を全オープンして振り返ることができます。
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {paifuRecords.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded px-3 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-slate-900">{rec.title}</span>
+                    <span className="text-[11px] text-stone-500 ml-2">
+                      ({rec.steps.length}手)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePaifu(rec)}
+                    className="px-3 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold text-xs transition"
+                  >
+                    牌譜を見る
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         <PlayerStatsPanel
           stats={playerStats}
@@ -1154,7 +1261,17 @@ export const WashizuMatchGame: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end gap-2">
+              {paifuRecords[0] && (
+                <button
+                  type="button"
+                  onClick={() => setActivePaifu(paifuRecords[0])}
+                  className="px-4 py-2 rounded bg-stone-700 hover:bg-stone-600 text-white font-bold text-sm flex items-center gap-1.5 transition"
+                >
+                  <History className="w-4 h-4" />
+                  この局の牌譜を見る
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleNextRound}
