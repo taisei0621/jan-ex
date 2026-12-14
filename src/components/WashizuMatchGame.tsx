@@ -208,14 +208,66 @@ export const WashizuMatchGame: React.FC = () => {
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [riichiArmed, setRiichiArmed] = useState(false);
   const [oneClickDiscard, setOneClickDiscard] = useState(true);
+  const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
+  const [callBanner, setCallBanner] = useState<{
+    playerName: string;
+    actionLabel: string;
+    tileName?: string;
+    kind: 'riichi' | 'pon' | 'chi' | 'kan';
+  } | null>(null);
   const [playerStats, setPlayerStats] = useState<WashizuPlayerStats>(INITIAL_PLAYER_STATS);
   const lastRecordedRoundRef = useRef<string | null>(null);
   const lastRecordedMatchRef = useRef<string | null>(null);
+  const prevMatchRef = useRef<WashizuMatchState | null>(null);
 
   useEffect(() => {
     setPlayerStats(loadPlayerStats());
   }, []);
+
+  // 立直・鳴き（ポン/チー/カン）発生時に分かりやすい通知バナーを表示
+  useEffect(() => {
+    const prev = prevMatchRef.current;
+    prevMatchRef.current = match;
+    if (!prev || !match) return;
+    if (prev.kyoku !== match.kyoku || prev.honba !== match.honba) {
+      setCallBanner(null);
+      return;
+    }
+
+    for (let s = 0 as SeatIndex; s < 4; s = (s + 1) as SeatIndex) {
+      if (!prev.players[s].isRiichi && match.players[s].isRiichi) {
+        setCallBanner({
+          playerName: match.players[s].name,
+          actionLabel: '立直！',
+          kind: 'riichi',
+        });
+        return;
+      }
+      if (match.players[s].melds.length > prev.players[s].melds.length) {
+        const latest = match.players[s].melds[match.players[s].melds.length - 1];
+        const actionLabel =
+          latest.type === 'pon'
+            ? 'ポン！'
+            : latest.type === 'chi'
+            ? 'チー！'
+            : 'カン！';
+        setCallBanner({
+          playerName: match.players[s].name,
+          actionLabel,
+          tileName: TILE_NAMES[latest.tiles[0].typeId],
+          kind: latest.type === 'daiminkan' ? 'kan' : latest.type,
+        });
+        return;
+      }
+    }
+  }, [match]);
+
+  useEffect(() => {
+    if (!callBanner) return;
+    const t = setTimeout(() => setCallBanner(null), 2000);
+    return () => clearTimeout(t);
+  }, [callBanner]);
 
   const doraTileId = useMemo(
     () => (match ? getDoraFromIndicator(match.doraIndicator) : 0),
@@ -247,10 +299,10 @@ export const WashizuMatchGame: React.FC = () => {
         const { discardUid, shouldRiichi } = chooseWashizuCpuDiscard(prev, curSeat);
         return executeWashizuDiscard(prev, curSeat, discardUid, shouldRiichi);
       });
-    }, 420);
+    }, cpuDelayMs);
 
     return () => clearTimeout(timer);
-  }, [match]);
+  }, [match, cpuDelayMs]);
 
   // 局終了・終局時の戦績自動記録（二重計上防止）
   useEffect(() => {
@@ -577,7 +629,14 @@ export const WashizuMatchGame: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
+            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold transition"
+          >
+            CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
+          </button>
           <label className="flex items-center gap-1.5 text-xs text-stone-700 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -609,7 +668,31 @@ export const WashizuMatchGame: React.FC = () => {
       </div>
 
       {/* === 木枠＋緑ラシャの麻雀卓 === */}
-      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-3 sm:p-4 shadow-lg space-y-3 text-white">
+      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-3 sm:p-4 shadow-lg space-y-3 text-white relative">
+        {/* 立直・鳴き（ポン/チー/カン）通知バナー */}
+        {callBanner && (
+          <div className="sticky top-14 z-20 flex justify-center pointer-events-none">
+            <div
+              className={`px-5 py-2 rounded-lg border-2 shadow-lg font-bold text-sm sm:text-base flex items-center gap-2 ${
+                callBanner.kind === 'riichi'
+                  ? 'bg-rose-700 border-amber-300 text-white'
+                  : callBanner.kind === 'pon'
+                  ? 'bg-emerald-700 border-emerald-300 text-white'
+                  : callBanner.kind === 'chi'
+                  ? 'bg-sky-700 border-sky-300 text-white'
+                  : 'bg-amber-700 border-amber-300 text-white'
+              }`}
+            >
+              <span>{callBanner.playerName}</span>
+              <span className="text-amber-200">{callBanner.actionLabel}</span>
+              {callBanner.tileName && (
+                <span className="text-xs bg-black/30 px-2 py-0.5 rounded">
+                  {callBanner.tileName}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {/* 1. 対面（上辺）の手牌 */}
         <div className="flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-2 text-xs bg-[#10261b] px-3 py-1 rounded border border-emerald-900">
@@ -643,8 +726,12 @@ export const WashizuMatchGame: React.FC = () => {
         {/* 2. 中央卓エリア */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
           {/* 左端：上家（CPU 3）の手牌（外側=左向き） */}
-          <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 border border-emerald-900/50 rounded-lg p-2">
-            <div className="flex items-center gap-1.5 text-[11px]">
+          <div
+            className={`lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 rounded-lg p-2 border ${
+              kami.isRiichi ? 'border-rose-500 ring-1 ring-rose-500/60' : 'border-emerald-900/50'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
               <span className="font-bold text-amber-300">
                 {getWashizuSeatWindLabel(3, match.dealerSeat)}
               </span>
@@ -652,6 +739,11 @@ export const WashizuMatchGame: React.FC = () => {
               <span className="font-bold text-stone-200">
                 {kami.score.toLocaleString()}
               </span>
+              {kami.isRiichi && (
+                <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+                  立直
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
               {kami.hand.map((t) => (
@@ -742,8 +834,12 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
 
           {/* 右端：下家（CPU 1）の手牌（外側=右向き） */}
-          <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 border border-emerald-900/50 rounded-lg p-2">
-            <div className="flex items-center gap-1.5 text-[11px]">
+          <div
+            className={`lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 rounded-lg p-2 border ${
+              shimo.isRiichi ? 'border-rose-500 ring-1 ring-rose-500/60' : 'border-emerald-900/50'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
               <span className="font-bold text-amber-300">
                 {getWashizuSeatWindLabel(1, match.dealerSeat)}
               </span>
@@ -751,6 +847,11 @@ export const WashizuMatchGame: React.FC = () => {
               <span className="font-bold text-stone-200">
                 {shimo.score.toLocaleString()}
               </span>
+              {shimo.isRiichi && (
+                <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+                  立直
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap lg:flex-col-reverse gap-0.5 justify-center items-center">
               {shimo.hand.map((t) => (
