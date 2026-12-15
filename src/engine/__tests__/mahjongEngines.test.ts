@@ -30,6 +30,7 @@ import {
   getAvailableCallsForPlayer,
   initWashizuMatch,
   proceedWashizuNextRound,
+  reorderWashizuHand,
 } from '@/engine/washizuMatchEngine';
 import { computeDerivedStats, INITIAL_PLAYER_STATS } from '@/lib/playerStats';
 
@@ -358,6 +359,60 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
         m2.players[s].hand.map((t) => t.uid)
       );
     }
+  });
+
+  it('平和ツモ20符・一盃口・暗刻の符計算と手動理牌の任意移動が正しく動作する', () => {
+    const match = initWashizuMatch('scoring-test');
+    // 子（seat 1）で 123m 456m 789p 23s 55p + 4sツモ -> メンゼン平和ツモ(2翻20符=1500点)
+    const childWinState = {
+      ...match,
+      dealerSeat: 0 as const,
+      doraIndicator: 27, // ドラ無関係牌
+      players: match.players.map((p, idx) =>
+        idx === 1
+          ? {
+              ...p,
+              hand: makeTiles([0, 1, 2, 3, 4, 5, 15, 16, 17, 19, 20, 13, 13]),
+              melds: [],
+              isRiichi: false,
+            }
+          : p
+      ) as typeof match.players,
+    };
+    const pinfuTsumo = evaluateWashizuWin(childWinState, 1, { uid: 'win-4s', typeId: 21 }, true);
+    expect(pinfuTsumo).not.toBeNull();
+    expect(pinfuTsumo?.fu).toBe(20);
+    expect(pinfuTsumo?.totalHan).toBe(2);
+    expect(pinfuTsumo?.points).toBe(1500); // 400 + 400 + 700
+
+    // 暗刻含むロン(1m暗刻+111zなし+ペン3m待ち): 20+10(面前ロン)+8(1m暗刻)+2(ペンチャン)=40符
+    // 111m 456p 789p 44s 12m + 3mロン (一気通貫なし、456p456p一盃口にする)
+    const ankoRonState = {
+      ...match,
+      dealerSeat: 0 as const,
+      doraIndicator: 27,
+      players: match.players.map((p, idx) =>
+        idx === 1
+          ? {
+              ...p,
+              hand: makeTiles([0, 0, 0, 12, 13, 14, 12, 13, 14, 21, 21, 0, 1]),
+              melds: [],
+              isRiichi: true,
+            }
+          : p
+      ) as typeof match.players,
+    };
+    const ankoRon = evaluateWashizuWin(ankoRonState, 1, { uid: 'win-3m', typeId: 2 }, false);
+    expect(ankoRon).not.toBeNull();
+    expect(ankoRon?.yaku.some((y) => y.name === '一盃口')).toBe(true);
+    expect(ankoRon?.fu).toBe(40); // 20 + 10(面前ロン) + 8(1m暗刻) + 2(辺張3m) = 40符
+
+    // reorderWashizuHand で手牌・ツモ牌を任意位置へ移動できる
+    const hand = match.players[0].hand;
+    const tsumo = match.currentTsumo!;
+    const reordered = reorderWashizuHand(match, 0, tsumo.uid, hand[2].uid);
+    expect(reordered.players[0].hand[2].uid).toBe(tsumo.uid);
+    expect(reordered.currentTsumo?.uid).toBe(hand[hand.length - 1].uid);
   });
 });
 

@@ -30,6 +30,7 @@ import {
   initWashizuMatch,
   Meld,
   proceedWashizuNextRound,
+  reorderWashizuHand,
   SeatIndex,
   sortPlayerHandManually,
   WashizuMatchState,
@@ -116,10 +117,11 @@ const RiverGrid: React.FC<{
   label: string;
   seatPosition: 'bottom' | 'top' | 'left' | 'right';
 }> = ({ discards, lastDiscardUid, label, seatPosition }) => {
+  // 実戦麻雀と同じ3段構成（1・2段目は6枚、19枚目以降は3段目の後ろに続けて配置し途切れを防止）
   const rows: WashizuPlayerState['discards'][] = [];
-  for (let i = 0; i < discards.length; i += 6) {
-    rows.push(discards.slice(i, i + 6));
-  }
+  if (discards.length > 0) rows.push(discards.slice(0, 6));
+  if (discards.length > 6) rows.push(discards.slice(6, 12));
+  if (discards.length > 12) rows.push(discards.slice(12));
 
   const angle: 0 | 90 | 180 | -90 =
     seatPosition === 'top'
@@ -136,7 +138,7 @@ const RiverGrid: React.FC<{
     return (
       <div
         className={`bg-black/20 border border-white/10 flex items-center justify-center text-[10px] text-[#f7f5eb]/35 ${
-          isVertical ? 'h-[156px] sm:h-[176px] w-[108px] sm:w-[120px]' : 'h-[108px] sm:h-[118px] w-full'
+          isVertical ? 'h-[168px] sm:h-[174px] w-[114px] sm:w-[120px]' : 'h-[114px] sm:h-[118px] w-full'
         }`}
       >
         {label}
@@ -147,7 +149,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 p-1 h-[156px] sm:h-[176px] w-[108px] sm:w-[120px] flex gap-0.5 overflow-hidden ${
+        className={`bg-black/20 border border-white/10 p-1 min-h-[168px] sm:min-h-[174px] w-[114px] sm:w-[120px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -163,6 +165,7 @@ const RiverGrid: React.FC<{
                 key={`${d.tile.uid}-${idx}`}
                 tile={d.tile}
                 angle={angle}
+                tileSize="xxs"
                 isRiichiDeclare={Boolean(d.isRiichiDeclare)}
                 isLatest={lastDiscardUid === d.tile.uid}
               />
@@ -175,7 +178,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/20 border border-white/10 p-1 h-[108px] sm:h-[118px] w-full flex gap-0.5 overflow-hidden ${
+      className={`bg-black/20 border border-white/10 p-1 h-[114px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -193,6 +196,7 @@ const RiverGrid: React.FC<{
               key={`${d.tile.uid}-${idx}`}
               tile={d.tile}
               angle={angle}
+              tileSize="xxs"
               isRiichiDeclare={Boolean(d.isRiichiDeclare)}
               isLatest={lastDiscardUid === d.tile.uid}
             />
@@ -246,6 +250,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
+  const [draggingUid, setDraggingUid] = useState<string | null>(null);
+  const [dragOverUid, setDragOverUid] = useState<string | null>(null);
   const [callBanner, setCallBanner] = useState<{
     playerName: string;
     actionLabel: string;
@@ -606,6 +612,35 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     } else {
       setSelectedUid(uid);
     }
+  };
+
+  const handleTileDragStart = (uid: string) => {
+    if (autoSort || !match || match.players[0].isRiichi) return;
+    setDraggingUid(uid);
+  };
+
+  const handleTileDragOver = (e: React.DragEvent, uid: string) => {
+    if (autoSort || !draggingUid) return;
+    e.preventDefault();
+    if (dragOverUid !== uid) {
+      setDragOverUid(uid);
+    }
+  };
+
+  const handleTileDrop = (e: React.DragEvent, targetUid: string) => {
+    e.preventDefault();
+    if (!autoSort && draggingUid && draggingUid !== targetUid) {
+      setMatch((prev) =>
+        prev ? reorderWashizuHand(prev, 0, draggingUid, targetUid) : prev
+      );
+    }
+    setDraggingUid(null);
+    setDragOverUid(null);
+  };
+
+  const handleTileDragEnd = () => {
+    setDraggingUid(null);
+    setDragOverUid(null);
   };
 
   const handleHumanTsumo = () => {
@@ -1029,7 +1064,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
           {/* 中央：十字の河 ＋ 中央コンパス */}
           <div className="col-span-8 flex flex-col items-center justify-center gap-1.5">
-            <div className="w-[176px] sm:w-[196px]">
+            <div className="w-[184px] sm:w-[200px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1047,7 +1082,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
 
               {/* 卓中央コンパス（等幅数字 tabular-nums） */}
-              <div className="w-[136px] sm:w-[158px] h-[156px] sm:h-[176px] bg-[#14171a] border-2 border-[#e0b868]/60 p-2 flex flex-col justify-between text-center tabular-nums">
+              <div className="w-[136px] sm:w-[158px] h-[168px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-2 flex flex-col justify-between text-center tabular-nums">
                 <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
                   <span className={match.currentTurnSeat === 2 ? 'text-[#e0b868] font-bold' : ''}>
                     対:{getWashizuSeatWindLabel(2, match.dealerSeat)}
@@ -1091,7 +1126,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
             </div>
 
-            <div className="w-[176px] sm:w-[196px]">
+            <div className="w-[184px] sm:w-[200px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1220,6 +1255,37 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
         )}
 
+        {/* 大きな立直・ツモ フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
+        {!isCallPrompt &&
+          match.phase === 'player_action' &&
+          (canDeclareRiichiNow || Boolean(humanTsumoWin)) && (
+            <div className="absolute bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-4 py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-3 max-w-[95%]">
+              {canDeclareRiichiNow && (
+                <button
+                  type="button"
+                  onClick={() => setRiichiArmed((prev) => !prev)}
+                  className={`px-7 py-2.5 rounded-lg font-black text-sm sm:text-base border-2 shadow-lg transition ${
+                    riichiArmed
+                      ? 'bg-[#b32424] border-[#e0b868] text-white'
+                      : 'bg-rose-700 hover:bg-rose-600 border-rose-400 text-white'
+                  }`}
+                >
+                  {riichiArmed ? '立直宣言中（切る牌を選択 / クリックで取消）' : '立直 (リーチ)'}
+                </button>
+              )}
+
+              {humanTsumoWin && (
+                <button
+                  type="button"
+                  onClick={handleHumanTsumo}
+                  className="px-7 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 border-2 border-amber-200 text-slate-950 font-black text-sm sm:text-base shadow-lg"
+                >
+                  ツモ！ ({humanTsumoWin.rankName})
+                </button>
+              )}
+            </div>
+          )}
+
         {/* 3. 自分の下部エリア（すべて固定高さで上下ブレを完全防止） */}
         <div className="shrink-0 space-y-1">
           {/* 固定高さアクションスロット (h-10) */}
@@ -1249,36 +1315,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               </div>
             </div>
 
-            {/* リーチ・ツモボタン（非表示時は invisible で領域確保） */}
-            <div
-              className={`flex items-center gap-2 ${
-                canDeclareRiichiNow || (Boolean(humanTsumoWin) && match.phase === 'player_action')
-                  ? 'visible'
-                  : 'invisible'
-              }`}
-            >
-              {canDeclareRiichiNow && (
-                <button
-                  type="button"
-                  onClick={() => setRiichiArmed((prev) => !prev)}
-                  className={`px-4 py-1.5 rounded font-bold text-xs border ${
-                    riichiArmed
-                      ? 'bg-[#b32424] border-[#e0b868] text-[#f7f5eb]'
-                      : 'bg-[#22252b] hover:bg-[#b32424] border-[#b32424] text-[#f7f5eb]'
-                  }`}
-                >
-                  {riichiArmed ? '立直宣言中（牌を選択）' : '立直'}
-                </button>
-              )}
-
-              {humanTsumoWin && match.phase === 'player_action' && (
-                <button
-                  type="button"
-                  onClick={handleHumanTsumo}
-                  className="px-5 py-1.5 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm"
-                >
-                  ツモ！ ({humanTsumoWin.rankName})
-                </button>
+            <div className="flex items-center gap-2">
+              {!autoSort && !human.isRiichi && (
+                <span className="text-[11px] font-bold text-[#e0b868] hidden sm:inline">
+                  手動理牌中：牌をドラッグして好きな場所へ移動可
+                </span>
               )}
             </div>
           </div>
@@ -1286,32 +1327,66 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           {/* 自分の手牌 (h-[64px] 固定) */}
           <div className="h-[64px] flex items-center justify-center gap-3 bg-black/25 border border-white/10 px-2">
             <div className="flex items-center justify-center gap-0.5 sm:gap-1">
-              {human.hand.map((tile) => (
-                <MahjongTile
-                  key={tile.uid}
-                  tile={tile}
-                  size="md"
-                  isDora={tile.typeId === doraTileId}
-                  selected={selectedUid === tile.uid}
-                  disabled={
-                    match.phase !== 'player_action' ||
-                    match.currentTurnSeat !== 0 ||
-                    human.isRiichi
-                  }
-                  onClick={() => handleTileClick(tile.uid)}
-                />
-              ))}
+              {human.hand.map((tile) => {
+                const canDrag = !autoSort && !human.isRiichi;
+                return (
+                  <div
+                    key={tile.uid}
+                    draggable={canDrag}
+                    onDragStart={() => handleTileDragStart(tile.uid)}
+                    onDragOver={(e) => handleTileDragOver(e, tile.uid)}
+                    onDrop={(e) => handleTileDrop(e, tile.uid)}
+                    onDragEnd={handleTileDragEnd}
+                    className={`${canDrag ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                      draggingUid === tile.uid ? 'opacity-40' : ''
+                    } ${
+                      dragOverUid === tile.uid && draggingUid !== tile.uid
+                        ? 'ring-2 ring-amber-400 rounded'
+                        : ''
+                    }`}
+                  >
+                    <MahjongTile
+                      tile={tile}
+                      size="md"
+                      isDora={tile.typeId === doraTileId}
+                      selected={selectedUid === tile.uid}
+                      disabled={
+                        match.phase !== 'player_action' ||
+                        match.currentTurnSeat !== 0 ||
+                        human.isRiichi
+                      }
+                      onClick={() => handleTileClick(tile.uid)}
+                    />
+                  </div>
+                );
+              })}
               {match.currentTurnSeat === 0 && match.currentTsumo && (
-                <MahjongTile
+                <div
                   key={match.currentTsumo.uid}
-                  tile={match.currentTsumo}
-                  size="md"
-                  isTsumo
-                  isDora={match.currentTsumo.typeId === doraTileId}
-                  selected={selectedUid === match.currentTsumo.uid}
-                  disabled={match.phase !== 'player_action' || human.isRiichi}
-                  onClick={() => handleTileClick(match.currentTsumo!.uid)}
-                />
+                  draggable={!autoSort && !human.isRiichi}
+                  onDragStart={() => handleTileDragStart(match.currentTsumo!.uid)}
+                  onDragOver={(e) => handleTileDragOver(e, match.currentTsumo!.uid)}
+                  onDrop={(e) => handleTileDrop(e, match.currentTsumo!.uid)}
+                  onDragEnd={handleTileDragEnd}
+                  className={`${!autoSort && !human.isRiichi ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                    draggingUid === match.currentTsumo.uid ? 'opacity-40' : ''
+                  } ${
+                    dragOverUid === match.currentTsumo.uid &&
+                    draggingUid !== match.currentTsumo.uid
+                      ? 'ring-2 ring-amber-400 rounded'
+                      : ''
+                  }`}
+                >
+                  <MahjongTile
+                    tile={match.currentTsumo}
+                    size="md"
+                    isTsumo
+                    isDora={match.currentTsumo.typeId === doraTileId}
+                    selected={selectedUid === match.currentTsumo.uid}
+                    disabled={match.phase !== 'player_action' || human.isRiichi}
+                    onClick={() => handleTileClick(match.currentTsumo!.uid)}
+                  />
+                </div>
               )}
             </div>
             <MeldStrip melds={human.melds} size="sm" />

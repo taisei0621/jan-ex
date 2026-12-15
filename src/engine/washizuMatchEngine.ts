@@ -349,37 +349,71 @@ function decomposeRemainingHand(
   return results;
 }
 
-function calcStandardPoints(
+function getBasePoints(
+  han: number,
+  fu: number,
+  yakumanCount: number
+): { base: number; rankName: string } {
+  if (yakumanCount > 0) {
+    const names = ['', '役満', 'ダブル役満', 'トリプル役満', '四倍役満'];
+    return {
+      base: 8000 * yakumanCount,
+      rankName: yakumanCount < names.length ? names[yakumanCount] : `${yakumanCount}倍役満`,
+    };
+  }
+  if (han >= 13) return { base: 8000, rankName: '数え役満' };
+  if (han >= 11) return { base: 6000, rankName: '三倍満' };
+  if (han >= 8) return { base: 4000, rankName: '倍満' };
+  if (han >= 6) return { base: 3000, rankName: '跳満' };
+  if (han === 5 || (han === 4 && fu >= 40) || (han === 3 && fu >= 70)) {
+    return { base: 2000, rankName: '満貫' };
+  }
+  const rawBase = fu * Math.pow(2, han + 2);
+  if (rawBase >= 2000) {
+    return { base: 2000, rankName: '満貫' };
+  }
+  return { base: rawBase, rankName: `${han}翻${fu}符` };
+}
+
+function calcAgariPayments(
   han: number,
   fu: number,
   yakumanCount: number,
-  isParent: boolean
-): { points: number; rankName: string } {
-  const mult = isParent ? 1.5 : 1;
+  isParent: boolean,
+  isTsumo: boolean
+): { points: number; rankName: string; parentPay: number; childPay: number } {
   const round100 = (n: number) => Math.ceil(n / 100) * 100;
+  const { base, rankName } = getBasePoints(han, fu, yakumanCount);
 
-  if (yakumanCount > 0) {
-    return {
-      points: round100(32000 * yakumanCount * mult),
-      rankName: yakumanCount >= 2 ? 'ダブル役満' : '役満',
-    };
+  if (!isTsumo) {
+    const ronPoints = round100(base * (isParent ? 6 : 4));
+    return { points: ronPoints, rankName, parentPay: ronPoints, childPay: ronPoints };
   }
-  if (han >= 13) return { points: round100(32000 * mult), rankName: '数え役満' };
-  if (han >= 11) return { points: round100(24000 * mult), rankName: '三倍満' };
-  if (han >= 8) return { points: round100(16000 * mult), rankName: '倍満' };
-  if (han >= 6) return { points: round100(12000 * mult), rankName: '跳満' };
-  if (han === 5 || (han === 4 && fu >= 40) || (han === 3 && fu >= 70)) {
-    return { points: round100(8000 * mult), rankName: '満貫' };
+
+  if (isParent) {
+    const eachPay = round100(base * 2);
+    return { points: eachPay * 3, rankName, parentPay: 0, childPay: eachPay };
   }
-  const base = fu * Math.pow(2, han + 2);
+
+  const parentPay = round100(base * 2);
+  const childPay = round100(base);
   return {
-    points: round100(Math.min(base * (isParent ? 6 : 4), 8000 * mult)),
-    rankName: `${han}翻${fu}符`,
+    points: parentPay + childPay * 2,
+    rankName,
+    parentPay,
+    childPay,
   };
 }
 
+const WIND_LABEL_BY_ID: Record<number, string> = {
+  27: '東',
+  28: '南',
+  29: '西',
+  30: '北',
+};
+
 /**
- * 副露あり／なし両対応の和了評価（1翻縛りあり）
+ * 副露あり／なし両対応の和了評価（1翻縛りあり・正式符計算対応）
  */
 export function evaluateWashizuWin(
   state: WashizuMatchState,
@@ -414,6 +448,52 @@ export function evaluateWashizuWin(
   const handCounts = toCountArray(handWithWin);
   let best: ScoreResult | null = null;
 
+  const considerCandidate = (cand: ScoreResult) => {
+    if (
+      !best ||
+      cand.points > best.points ||
+      (cand.points === best.points && cand.totalHan > best.totalHan)
+    ) {
+      best = cand;
+    }
+  };
+
+  // 国士無双（メンゼンのみ）
+  if (isMenzen) {
+    const yaochuList = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+    const hasAllYaochu = yaochuList.every((id) => handCounts[id] >= 1);
+    const onlyYaochu = presentIds.every((id) => yaochuList.includes(id));
+    if (hasAllYaochu && onlyYaochu) {
+      const beforeCounts = [...handCounts];
+      beforeCounts[winningTile.typeId]--;
+      const is13Wait = yaochuList.every((id) => beforeCounts[id] === 1);
+      const yakumanCount = is13Wait ? 2 : 1;
+      const yaku: YakuResult[] = [
+        {
+          name: is13Wait ? '国士無双十三面待ち' : '国士無双',
+          han: yakumanCount * 13,
+          isYakuman: true,
+        },
+      ];
+      const { points, rankName } = calcAgariPayments(
+        yakumanCount * 13,
+        0,
+        yakumanCount,
+        isParent,
+        isTsumo
+      );
+      considerCandidate({
+        isAgari: true,
+        substitutedTile: winningTile.typeId,
+        yaku,
+        totalHan: yakumanCount * 13,
+        fu: 0,
+        points,
+        rankName,
+      });
+    }
+  }
+
   // 七対子（メンゼンのみ）
   if (isMenzen) {
     let pairs = 0;
@@ -434,8 +514,8 @@ export function evaluateWashizuWin(
       if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
       if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
       const totalHan = yaku.reduce((s, y) => s + y.han, 0);
-      const { points, rankName } = calcStandardPoints(totalHan, 25, 0, isParent);
-      best = {
+      const { points, rankName } = calcAgariPayments(totalHan, 25, 0, isParent, isTsumo);
+      considerCandidate({
         isAgari: true,
         substitutedTile: winningTile.typeId,
         yaku,
@@ -443,12 +523,14 @@ export function evaluateWashizuWin(
         fu: 25,
         points,
         rankName,
-      };
+      });
     }
   }
 
   // 通常形（4面子1雀頭）
   const decomps = decomposeRemainingHand(handCounts, 4 - melds.length);
+  const winId = winningTile.typeId;
+
   for (const dec of decomps) {
     const meldAsMentsu: Mentsu[] = melds.map((m) =>
       m.type === 'chi'
@@ -467,91 +549,290 @@ export function evaluateWashizuWin(
     const koutsuList = allMentsu.filter((m) => m.type === 'koutsu');
     const shuntsuList = allMentsu.filter((m) => m.type === 'shuntsu');
 
-    const yaku: YakuResult[] = [];
-    let yakumanCount = 0;
+    // 和了牌がどの部分（雀頭 or 門前各面子）に入ったかの解釈候補を列挙
+    const interpretations: Array<{ target: 'head' | number }> = [];
+    if (dec.head === winId) {
+      interpretations.push({ target: 'head' });
+    }
+    dec.mentsu.forEach((m, idx) => {
+      if (m.tiles.includes(winId)) {
+        interpretations.push({ target: idx });
+      }
+    });
+    if (interpretations.length === 0) continue;
 
-    // 役満チェック
-    if (isMenzen && dec.mentsu.filter((m) => m.type === 'koutsu').length === 4) {
-      yaku.push({ name: '四暗刻', han: 13, isYakuman: true });
-      yakumanCount++;
-    }
-    const sangenKoutsu = koutsuList.filter((m) => m.tiles[0] >= 31 && m.tiles[0] <= 33).length;
-    if (sangenKoutsu === 3) {
-      yaku.push({ name: '大三元', han: 13, isYakuman: true });
-      yakumanCount++;
-    }
-    if (suits.size === 0 && hasHonors) {
-      yaku.push({ name: '字一色', han: 13, isYakuman: true });
-      yakumanCount++;
-    }
-    if (presentIds.every((id) => isTerminal(id))) {
-      yaku.push({ name: '清老頭', han: 13, isYakuman: true });
-      yakumanCount++;
-    }
-    if (presentIds.every((id) => GREEN_TILE_IDS.has(id))) {
-      yaku.push({ name: '緑一色', han: 13, isYakuman: true });
-      yakumanCount++;
-    }
-
-    if (yakumanCount === 0) {
-      if (isMenzen && player.isRiichi) yaku.push({ name: '立直', han: 1 });
-      if (isMenzen && isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
-      if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
-
-      // 平和（メンゼン＋4順子＋役牌でない頭＋両面）
-      const isPinHead =
-        !isHonor(dec.head) ||
-        (dec.head !== seatWind && dec.head !== state.roundWind && dec.head < 31);
-      if (isMenzen && shuntsuList.length === 4 && isPinHead) {
-        yaku.push({ name: '平和', han: 1 });
+    for (const interp of interpretations) {
+      // 待ち種別の判定
+      let waitType: 'ryanmen' | 'kanchan' | 'penchan' | 'tanki' | 'shanpon' = 'shanpon';
+      if (interp.target === 'head') {
+        waitType = 'tanki';
+      } else {
+        const targetMentsu = dec.mentsu[interp.target];
+        if (targetMentsu.type === 'koutsu') {
+          waitType = 'shanpon';
+        } else {
+          const [t0, t1, t2] = targetMentsu.tiles;
+          if (winId === t1) {
+            waitType = 'kanchan';
+          } else if (winId === t0) {
+            // 7-8-9 の 7 なら辺張、それ以外は両面
+            waitType = getNumber(t0) === 7 ? 'penchan' : 'ryanmen';
+          } else if (winId === t2) {
+            // 1-2-3 の 3 なら辺張、それ以外は両面
+            waitType = getNumber(t2) === 3 ? 'penchan' : 'ryanmen';
+          }
+        }
       }
 
-      // 役牌
-      for (const k of koutsuList) {
-        const t = k.tiles[0];
-        if (t === 31) yaku.push({ name: '役牌・白', han: 1 });
-        if (t === 32) yaku.push({ name: '役牌・發', han: 1 });
-        if (t === 33) yaku.push({ name: '役牌・中', han: 1 });
-        if (t === state.roundWind) yaku.push({ name: '場風・東', han: 1 });
-        if (t === seatWind) yaku.push({ name: '自風', han: 1 });
+      // ロン時のシャンポン待ち刻子は明刻扱い
+      const concealedKoutsuCount = dec.mentsu.filter((m, idx) => {
+        if (m.type !== 'koutsu') return false;
+        if (!isTsumo && interp.target === idx) return false;
+        return true;
+      }).length;
+
+      const yaku: YakuResult[] = [];
+      let yakumanCount = 0;
+
+      // 役満チェック
+      if (isMenzen && concealedKoutsuCount === 4) {
+        if (waitType === 'tanki') {
+          yaku.push({ name: '四暗刻単騎', han: 26, isYakuman: true });
+          yakumanCount += 2;
+        } else {
+          yaku.push({ name: '四暗刻', han: 13, isYakuman: true });
+          yakumanCount += 1;
+        }
+      }
+      const sangenKoutsu = koutsuList.filter((m) => m.tiles[0] >= 31 && m.tiles[0] <= 33).length;
+      if (sangenKoutsu === 3) {
+        yaku.push({ name: '大三元', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      const windKoutsu = koutsuList.filter((m) => m.tiles[0] >= 27 && m.tiles[0] <= 30).length;
+      if (windKoutsu === 4) {
+        yaku.push({ name: '大四喜', han: 26, isYakuman: true });
+        yakumanCount += 2;
+      } else if (windKoutsu === 3 && dec.head >= 27 && dec.head <= 30) {
+        yaku.push({ name: '小四喜', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      if (suits.size === 0 && hasHonors) {
+        yaku.push({ name: '字一色', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      if (presentIds.every((id) => isTerminal(id))) {
+        yaku.push({ name: '清老頭', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      if (presentIds.every((id) => GREEN_TILE_IDS.has(id))) {
+        yaku.push({ name: '緑一色', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      if (isMenzen && suits.size === 1 && !hasHonors) {
+        const suitStart = presentIds[0] - (presentIds[0] % 9);
+        const isChuuren =
+          handCounts[suitStart] >= 3 &&
+          handCounts[suitStart + 8] >= 3 &&
+          [1, 2, 3, 4, 5, 6, 7].every((off) => handCounts[suitStart + off] >= 1);
+        if (isChuuren) {
+          const before = [...handCounts];
+          before[winId]--;
+          const isPure =
+            before[suitStart] === 3 &&
+            before[suitStart + 8] === 3 &&
+            [1, 2, 3, 4, 5, 6, 7].every((off) => before[suitStart + off] === 1);
+          if (isPure) {
+            yaku.push({ name: '純正九蓮宝燈', han: 26, isYakuman: true });
+            yakumanCount += 2;
+          } else {
+            yaku.push({ name: '九蓮宝燈', han: 13, isYakuman: true });
+            yakumanCount += 1;
+          }
+        }
       }
 
-      if (koutsuList.length === 4) yaku.push({ name: '対々和', han: 2 });
-      const concealedKoutsu = dec.mentsu.filter((m) => m.type === 'koutsu').length;
-      if (concealedKoutsu >= 3) yaku.push({ name: '三暗刻', han: 2 });
+      const isNonYakuhaiHead =
+        dec.head < 27 || (dec.head < 31 && dec.head !== seatWind && dec.head !== state.roundWind);
+      const isPinfu = isMenzen && shuntsuList.length === 4 && isNonYakuhaiHead && waitType === 'ryanmen';
 
-      if (sangenKoutsu === 2 && dec.head >= 31 && dec.head <= 33) {
-        yaku.push({ name: '小三元', han: 2 });
+      if (yakumanCount === 0) {
+        if (isMenzen && player.isRiichi) yaku.push({ name: '立直', han: 1 });
+        if (isMenzen && isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
+        if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
+        if (isPinfu) yaku.push({ name: '平和', han: 1 });
+
+        // 一盃口・二盃口（メンゼン）
+        if (isMenzen && shuntsuList.length >= 2) {
+          const freq = new Map<number, number>();
+          for (const s of shuntsuList) {
+            freq.set(s.tiles[0], (freq.get(s.tiles[0]) ?? 0) + 1);
+          }
+          let pairCount = 0;
+          for (const cnt of freq.values()) {
+            pairCount += Math.floor(cnt / 2);
+          }
+          if (pairCount === 2) yaku.push({ name: '二盃口', han: 3 });
+          else if (pairCount === 1) yaku.push({ name: '一盃口', han: 1 });
+        }
+
+        // 役牌
+        for (const k of koutsuList) {
+          const t = k.tiles[0];
+          if (t === 31) yaku.push({ name: '役牌・白', han: 1 });
+          if (t === 32) yaku.push({ name: '役牌・發', han: 1 });
+          if (t === 33) yaku.push({ name: '役牌・中', han: 1 });
+          if (t >= 27 && t <= 30) {
+            if (t === state.roundWind && t === seatWind) {
+              yaku.push({ name: `ダブ${WIND_LABEL_BY_ID[t] ?? '風'}`, han: 2 });
+            } else if (t === state.roundWind) {
+              yaku.push({ name: `場風・${WIND_LABEL_BY_ID[t] ?? ''}`, han: 1 });
+            } else if (t === seatWind) {
+              yaku.push({ name: `自風・${WIND_LABEL_BY_ID[t] ?? ''}`, han: 1 });
+            }
+          }
+        }
+
+        // 三色同順
+        if (shuntsuList.length >= 3) {
+          const byNum = new Map<number, Set<string>>();
+          for (const s of shuntsuList) {
+            const num = getNumber(s.tiles[0]);
+            const suit = getSuit(s.tiles[0]);
+            if (!byNum.has(num)) byNum.set(num, new Set());
+            byNum.get(num)!.add(suit);
+          }
+          for (const sSet of byNum.values()) {
+            if (sSet.has('m') && sSet.has('p') && sSet.has('s')) {
+              yaku.push({ name: '三色同順', han: isMenzen ? 2 : 1 });
+              break;
+            }
+          }
+        }
+
+        // 一気通貫
+        if (shuntsuList.length >= 3) {
+          for (const suit of ['m', 'p', 's'] as const) {
+            const nums = new Set(
+              shuntsuList
+                .filter((s) => getSuit(s.tiles[0]) === suit)
+                .map((s) => getNumber(s.tiles[0]))
+            );
+            if (nums.has(1) && nums.has(4) && nums.has(7)) {
+              yaku.push({ name: '一気通貫', han: isMenzen ? 2 : 1 });
+              break;
+            }
+          }
+        }
+
+        if (koutsuList.length === 4) yaku.push({ name: '対々和', han: 2 });
+        if (concealedKoutsuCount >= 3) yaku.push({ name: '三暗刻', han: 2 });
+
+        // 三色同刻
+        if (koutsuList.length >= 3) {
+          const byNum = new Map<number, Set<string>>();
+          for (const k of koutsuList) {
+            if (k.tiles[0] < 27) {
+              const num = getNumber(k.tiles[0]);
+              const suit = getSuit(k.tiles[0]);
+              if (!byNum.has(num)) byNum.set(num, new Set());
+              byNum.get(num)!.add(suit);
+            }
+          }
+          for (const sSet of byNum.values()) {
+            if (sSet.has('m') && sSet.has('p') && sSet.has('s')) {
+              yaku.push({ name: '三色同刻', han: 2 });
+              break;
+            }
+          }
+        }
+
+        if (sangenKoutsu === 2 && dec.head >= 31 && dec.head <= 33) {
+          yaku.push({ name: '小三元', han: 2 });
+        }
+
+        if (presentIds.every((id) => isYaochuhai(id)) && hasHonors && koutsuList.length > 0) {
+          yaku.push({ name: '混老頭', han: 2 });
+        } else if (
+          isYaochuhai(dec.head) &&
+          allMentsu.every((m) => m.tiles.some((t) => isYaochuhai(t))) &&
+          shuntsuList.length > 0
+        ) {
+          if (!hasHonors) {
+            yaku.push({ name: '純全帯幺九', han: isMenzen ? 3 : 2 });
+          } else {
+            yaku.push({ name: '混全帯幺九', han: isMenzen ? 2 : 1 });
+          }
+        }
+
+        if (suits.size === 1 && hasHonors) {
+          yaku.push({ name: '混一色', han: isMenzen ? 3 : 2 });
+        } else if (suits.size === 1 && !hasHonors) {
+          yaku.push({ name: '清一色', han: isMenzen ? 6 : 5 });
+        }
+
+        // 1翻縛りチェック（ドラ・赤ドラ以外の役が必須）
+        if (yaku.length === 0) continue;
+
+        if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
+        if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
       }
 
-      if (presentIds.every((id) => isYaochuhai(id)) && hasHonors && koutsuList.length > 0) {
-        yaku.push({ name: '混老頭', han: 2 });
-      } else if (
-        isYaochuhai(dec.head) &&
-        allMentsu.every((m) => m.tiles.some((t) => isYaochuhai(t))) &&
-        shuntsuList.length > 0
-      ) {
-        yaku.push({ name: '混全帯幺九', han: isMenzen ? 2 : 1 });
+      // 正式な符計算
+      let fu = 0;
+      if (yakumanCount === 0) {
+        if (isPinfu) {
+          fu = isTsumo ? 20 : 30;
+        } else {
+          fu = 20;
+          if (isMenzen && !isTsumo) fu += 10; // 面前ロン加符
+          if (isTsumo) fu += 2; // ツモ符
+
+          // 雀頭符（連風牌は+4）
+          if (dec.head >= 31 && dec.head <= 33) fu += 2;
+          else if (dec.head >= 27 && dec.head <= 30) {
+            if (dec.head === state.roundWind) fu += 2;
+            if (dec.head === seatWind) fu += 2;
+          }
+
+          // 待ち符
+          if (waitType === 'kanchan' || waitType === 'penchan' || waitType === 'tanki') {
+            fu += 2;
+          }
+
+          // 手牌内の刻子符
+          dec.mentsu.forEach((m, idx) => {
+            if (m.type !== 'koutsu') return;
+            const isConcealed = isTsumo || interp.target !== idx;
+            const yao = isYaochuhai(m.tiles[0]);
+            if (isConcealed) fu += yao ? 8 : 4;
+            else fu += yao ? 4 : 2;
+          });
+
+          // 副露面子符
+          for (const m of melds) {
+            if (m.type === 'pon') {
+              fu += isYaochuhai(m.tiles[0].typeId) ? 4 : 2;
+            } else if (m.type === 'daiminkan') {
+              fu += isYaochuhai(m.tiles[0].typeId) ? 16 : 8;
+            }
+          }
+
+          // 10符単位切り上げ（喰い平和形は最低30符）
+          fu = Math.ceil(fu / 10) * 10;
+          if (!isMenzen && fu < 30) fu = 30;
+        }
       }
 
-      if (suits.size === 1 && hasHonors) {
-        yaku.push({ name: '混一色', han: isMenzen ? 3 : 2 });
-      } else if (suits.size === 1 && !hasHonors) {
-        yaku.push({ name: '清一色', han: isMenzen ? 6 : 5 });
-      }
-
-      // 1翻縛りチェック（ドラ・赤ドラ以外の役が必須）
-      if (yaku.length === 0) continue;
-
-      if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
-      if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
-    }
-
-    const totalHan = yaku.reduce((s, y) => s + y.han, 0);
-    const fu = isMenzen ? 30 : 30;
-    const { points, rankName } = calcStandardPoints(totalHan, fu, yakumanCount, isParent);
-    if (!best || points > best.points || (points === best.points && totalHan > best.totalHan)) {
-      best = {
+      const totalHan = yakumanCount > 0 ? yakumanCount * 13 : yaku.reduce((s, y) => s + y.han, 0);
+      const { points, rankName } = calcAgariPayments(
+        totalHan,
+        fu,
+        yakumanCount,
+        isParent,
+        isTsumo
+      );
+      considerCandidate({
         isAgari: true,
         substitutedTile: winningTile.typeId,
         yaku,
@@ -559,7 +840,7 @@ export function evaluateWashizuWin(
         fu,
         points,
         rankName,
-      };
+      });
     }
   }
 
@@ -824,6 +1105,61 @@ export function sortPlayerHandManually(
 }
 
 /**
+ * 自動理牌OFF時に、手牌またはツモ牌を指定した牌の位置へ移動して並べ替える
+ */
+export function reorderWashizuHand(
+  state: WashizuMatchState,
+  seat: SeatIndex,
+  fromUid: string,
+  toUid: string
+): WashizuMatchState {
+  if (fromUid === toUid) return state;
+  const player = state.players[seat];
+  const isTsumoTurn = state.currentTurnSeat === seat && state.currentTsumo !== null;
+  const tsumo = isTsumoTurn ? state.currentTsumo : null;
+
+  const fromInHand = player.hand.findIndex((t) => t.uid === fromUid);
+  const toInHand = player.hand.findIndex((t) => t.uid === toUid);
+  const fromIsTsumo = tsumo?.uid === fromUid;
+  const toIsTsumo = tsumo?.uid === toUid;
+
+  let nextHand = [...player.hand];
+  let nextTsumo = state.currentTsumo;
+
+  if (fromInHand !== -1 && toInHand !== -1) {
+    // 手牌内での移動（挿入）
+    const [moved] = nextHand.splice(fromInHand, 1);
+    nextHand.splice(toInHand, 0, moved);
+  } else if (fromIsTsumo && toInHand !== -1 && tsumo) {
+    // ツモ牌を手牌の指定位置へ入れ、末尾の牌をツモ枠へ出す
+    nextHand.splice(toInHand, 0, tsumo);
+    nextTsumo = nextHand.pop() ?? null;
+  } else if (fromInHand !== -1 && toIsTsumo && tsumo) {
+    // 手牌の牌をツモ枠と入れ替える
+    const moved = nextHand[fromInHand];
+    nextHand[fromInHand] = tsumo;
+    nextTsumo = moved;
+  } else {
+    return state;
+  }
+
+  const nextPlayers = state.players.map((p, idx) =>
+    idx === seat ? { ...p, hand: nextHand } : p
+  ) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+
+  return {
+    ...state,
+    players: nextPlayers,
+    currentTsumo: nextTsumo,
+  };
+}
+
+/**
  * 鳴き面子の牌並びを実戦麻雀準拠（上家=左端、対面=中央、下家=右端）に整える
  * チーは常に上家から鳴くため、鳴いた牌が必ず左端になる
  */
@@ -1055,12 +1391,24 @@ export function applyWashizuAgari(
   const deltas: [number, number, number, number] = [0, 0, 0, 0];
   const honbaBonus = state.honba * 300;
   const riichiBonus = state.riichiSticks * 1000;
-  const basePoints = scoreResult.points;
+  const isDealer = winnerSeat === state.dealerSeat;
+  const isTsumo = loserSeat === null;
 
-  if (loserSeat === null) {
-    const isDealer = winnerSeat === state.dealerSeat;
+  const yakumanCount = scoreResult.yaku.reduce(
+    (s, y) => s + (y.isYakuman ? Math.max(1, Math.round(y.han / 13)) : 0),
+    0
+  );
+  const { parentPay, childPay } = calcAgariPayments(
+    scoreResult.totalHan,
+    scoreResult.fu,
+    yakumanCount,
+    isDealer,
+    isTsumo
+  );
+
+  if (isTsumo) {
     if (isDealer) {
-      const eachPay = Math.ceil(basePoints / 3 / 100) * 100 + state.honba * 100;
+      const eachPay = childPay + state.honba * 100;
       for (let s = 0; s < 4; s++) {
         if (s !== winnerSeat) {
           deltas[s] -= eachPay;
@@ -1068,17 +1416,17 @@ export function applyWashizuAgari(
         }
       }
     } else {
-      const dealerPay = Math.ceil(basePoints / 2 / 100) * 100 + state.honba * 100;
-      const childPay = Math.ceil(basePoints / 4 / 100) * 100 + state.honba * 100;
+      const dPay = parentPay + state.honba * 100;
+      const cPay = childPay + state.honba * 100;
       for (let s = 0; s < 4; s++) {
         if (s === winnerSeat) continue;
-        const pay = s === state.dealerSeat ? dealerPay : childPay;
+        const pay = s === state.dealerSeat ? dPay : cPay;
         deltas[s] -= pay;
         deltas[winnerSeat] += pay;
       }
     }
   } else {
-    const pay = basePoints + honbaBonus;
+    const pay = scoreResult.points + honbaBonus;
     deltas[loserSeat] -= pay;
     deltas[winnerSeat] += pay;
   }
