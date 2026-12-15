@@ -34,32 +34,29 @@ import {
   WashizuPlayerState,
 } from '@/engine/washizuMatchEngine';
 import { MahjongTile } from './MahjongTile';
-import { LeaderboardPanel } from './LeaderboardPanel';
-import { PlayerStatsPanel } from './PlayerStatsPanel';
-import { PaifuViewer } from './PaifuViewer';
 import {
-  clearPaifuRecords,
+  loadPlayerStats,
+  savePlayerStats,
+  WashizuPlayerStats,
+} from '@/lib/playerStats';
+import {
   createPaifuSnapshot,
   describePaifuTransition,
-  loadPaifuRecords,
   PaifuRoundRecord,
   PaifuStep,
   savePaifuRecord,
 } from '@/lib/paifu';
-import {
-  INITIAL_PLAYER_STATS,
-  loadPlayerStats,
-  resetPlayerStats,
-  savePlayerStats,
-  WashizuPlayerStats,
-} from '@/lib/playerStats';
+
+interface WashizuMatchGameProps {
+  onOpenPaifu?: (recordId: string) => void;
+}
 
 function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
   return tile.isGlass ? tile : { ...tile, isBack: true };
 }
 
 /**
- * 牌を指定角度で回転させてレイアウト枠内にきっちり収めるラッパー
+ * 牌を指定角度で回転させて固定枠内に収めるラッパー
  */
 const RotatedTile: React.FC<{
   tile: Parameters<typeof MahjongTile>[0]['tile'];
@@ -88,8 +85,8 @@ const RotatedTile: React.FC<{
   return (
     <div
       className={`flex items-center justify-center shrink-0 ${
-        isSideways ? 'w-10 h-7' : 'w-7 h-10'
-      } ${isLatest ? 'ring-2 ring-amber-400 rounded-[4px]' : ''}`}
+        isSideways ? 'w-8 h-6 sm:w-9 sm:h-7' : 'w-6 h-8 sm:w-7 sm:h-9'
+      } ${isLatest ? 'ring-2 ring-[#e0b868] rounded-[3px]' : ''}`}
     >
       <div className={rotClass}>
         <MahjongTile tile={tile} size="xs" />
@@ -99,7 +96,7 @@ const RotatedTile: React.FC<{
 };
 
 /**
- * 雀魂準拠の4方向「河（捨て牌）」
+ * 固定サイズの4方向「河（捨て牌）」
  */
 const RiverGrid: React.FC<{
   discards: WashizuPlayerState['discards'];
@@ -126,8 +123,8 @@ const RiverGrid: React.FC<{
   if (discards.length === 0) {
     return (
       <div
-        className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 flex items-center justify-center text-[10px] text-emerald-100/50 ${
-          isVertical ? 'h-[182px] w-[134px]' : 'h-[130px] w-full'
+        className={`bg-black/20 border border-white/10 flex items-center justify-center text-[10px] text-[#f7f5eb]/35 ${
+          isVertical ? 'h-[156px] sm:h-[176px] w-[108px] sm:w-[120px]' : 'h-[108px] sm:h-[118px] w-full'
         }`}
       >
         {label}
@@ -138,7 +135,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 h-[182px] w-[134px] flex gap-0.5 overflow-hidden ${
+        className={`bg-black/20 border border-white/10 p-1 h-[156px] sm:h-[176px] w-[108px] sm:w-[120px] flex gap-0.5 overflow-hidden ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -166,7 +163,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 h-[130px] w-full flex gap-0.5 overflow-hidden ${
+      className={`bg-black/20 border border-white/10 p-1 h-[108px] sm:h-[118px] w-full flex gap-0.5 overflow-hidden ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -203,11 +200,11 @@ const MeldStrip: React.FC<{ melds: Meld[]; size?: 'xs' | 'sm' }> = ({
 }) => {
   if (melds.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {melds.map((m, idx) => (
         <div
           key={`${m.calledTileUid}-${idx}`}
-          className="flex items-center gap-0.5 bg-black/25 border border-emerald-900/50 rounded p-0.5"
+          className="flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5"
         >
           {m.tiles.map((t) => (
             <MahjongTile
@@ -223,7 +220,9 @@ const MeldStrip: React.FC<{ melds: Meld[]; size?: 'xs' | 'sm' }> = ({
   );
 };
 
-export const WashizuMatchGame: React.FC = () => {
+export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
+  onOpenPaifu,
+}) => {
   const [match, setMatch] = useState<WashizuMatchState | null>(null);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [riichiArmed, setRiichiArmed] = useState(false);
@@ -231,16 +230,15 @@ export const WashizuMatchGame: React.FC = () => {
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
   const [callBanner, setCallBanner] = useState<{
     playerName: string;
     actionLabel: string;
     tileName?: string;
     kind: 'riichi' | 'pon' | 'chi' | 'kan';
   } | null>(null);
-  const [playerStats, setPlayerStats] = useState<WashizuPlayerStats>(INITIAL_PLAYER_STATS);
-  const [paifuRecords, setPaifuRecords] = useState<PaifuRoundRecord[]>([]);
-  const [activePaifu, setActivePaifu] = useState<PaifuRoundRecord | null>(null);
+
+  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
   const lastRecordedRoundRef = useRef<string | null>(null);
   const lastRecordedMatchRef = useRef<string | null>(null);
   const lastSavedPaifuKeyRef = useRef<string | null>(null);
@@ -248,9 +246,6 @@ export const WashizuMatchGame: React.FC = () => {
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
 
   useEffect(() => {
-    setPlayerStats(loadPlayerStats());
-    setPaifuRecords(loadPaifuRecords());
-
     const handleFsChange = () => {
       if (!document.fullscreenElement) {
         setIsFullscreen(false);
@@ -266,7 +261,7 @@ export const WashizuMatchGame: React.FC = () => {
       try {
         await tableWrapperRef.current?.requestFullscreen?.();
       } catch {
-        // ブラウザがネイティブ全画面を拒否してもCSS全画面(fixed inset-0)で表示
+        // fallback to CSS fixed inset-0
       }
     } else {
       setIsFullscreen(false);
@@ -280,7 +275,7 @@ export const WashizuMatchGame: React.FC = () => {
     }
   }, [isFullscreen]);
 
-  // 立直・鳴き（ポン/チー/カン）発生時に分かりやすい通知バナーを表示 ＋ 牌譜自動記録
+  // 立直・鳴き通知バナー ＋ 牌譜自動記録
   useEffect(() => {
     const prev = prevMatchRef.current;
     prevMatchRef.current = match;
@@ -318,7 +313,8 @@ export const WashizuMatchGame: React.FC = () => {
           createdAt: new Date().toISOString(),
           steps: [...currentRoundStepsRef.current],
         };
-        setPaifuRecords(savePaifuRecord(rec));
+        savePaifuRecord(rec);
+        setLastSavedPaifuId(rec.id);
       }
     }
 
@@ -331,7 +327,7 @@ export const WashizuMatchGame: React.FC = () => {
       if (!prev.players[s].isRiichi && match.players[s].isRiichi) {
         setCallBanner({
           playerName: match.players[s].name,
-          actionLabel: '立直！',
+          actionLabel: '立直',
           kind: 'riichi',
         });
         return;
@@ -340,10 +336,10 @@ export const WashizuMatchGame: React.FC = () => {
         const latest = match.players[s].melds[match.players[s].melds.length - 1];
         const actionLabel =
           latest.type === 'pon'
-            ? 'ポン！'
+            ? 'ポン'
             : latest.type === 'chi'
-            ? 'チー！'
-            : 'カン！';
+            ? 'チー'
+            : 'カン';
         setCallBanner({
           playerName: match.players[s].name,
           actionLabel,
@@ -357,7 +353,7 @@ export const WashizuMatchGame: React.FC = () => {
 
   useEffect(() => {
     if (!callBanner) return;
-    const t = setTimeout(() => setCallBanner(null), 2000);
+    const t = setTimeout(() => setCallBanner(null), 1800);
     return () => clearTimeout(t);
   }, [callBanner]);
 
@@ -396,7 +392,7 @@ export const WashizuMatchGame: React.FC = () => {
     return () => clearTimeout(timer);
   }, [match, cpuDelayMs]);
 
-  // 局終了・終局時の戦績自動記録（二重計上防止）
+  // 局終了・終局時の戦績自動保存（バックグラウンドのみ、画面には出さない）
   useEffect(() => {
     if (!match) return;
 
@@ -406,34 +402,31 @@ export const WashizuMatchGame: React.FC = () => {
         lastRecordedRoundRef.current = roundKey;
         const human = match.players[0];
         const rr = match.roundResult;
-
-        setPlayerStats((prev) => {
-          const next: WashizuPlayerStats = {
-            ...prev,
-            roundsPlayed: prev.roundsPlayed + 1,
-            riichiRounds: prev.riichiRounds + (human.isRiichi ? 1 : 0),
-            meldRounds: prev.meldRounds + (human.melds.length > 0 ? 1 : 0),
-          };
-          if (rr.type === 'agari' && rr.agari) {
-            if (rr.agari.winnerSeat === 0) {
-              next.wins += 1;
-              if (rr.agari.loserSeat === null) next.tsumoWins += 1;
-              else next.ronWins += 1;
-              next.totalWinPoints += rr.agari.scoreResult.points;
-              next.bestRoundPoints = Math.max(
-                next.bestRoundPoints,
-                rr.agari.scoreResult.points
-              );
-              if (rr.agari.scoreResult.yaku.some((y) => y.isYakuman)) {
-                next.yakumanCount += 1;
-              }
-            } else if (rr.agari.loserSeat === 0) {
-              next.dealIns += 1;
+        const prev = loadPlayerStats();
+        const next: WashizuPlayerStats = {
+          ...prev,
+          roundsPlayed: prev.roundsPlayed + 1,
+          riichiRounds: prev.riichiRounds + (human.isRiichi ? 1 : 0),
+          meldRounds: prev.meldRounds + (human.melds.length > 0 ? 1 : 0),
+        };
+        if (rr.type === 'agari' && rr.agari) {
+          if (rr.agari.winnerSeat === 0) {
+            next.wins += 1;
+            if (rr.agari.loserSeat === null) next.tsumoWins += 1;
+            else next.ronWins += 1;
+            next.totalWinPoints += rr.agari.scoreResult.points;
+            next.bestRoundPoints = Math.max(
+              next.bestRoundPoints,
+              rr.agari.scoreResult.points
+            );
+            if (rr.agari.scoreResult.yaku.some((y) => y.isYakuman)) {
+              next.yakumanCount += 1;
             }
+          } else if (rr.agari.loserSeat === 0) {
+            next.dealIns += 1;
           }
-          savePlayerStats(next);
-          return next;
-        });
+        }
+        savePlayerStats(next);
       }
     }
 
@@ -444,18 +437,15 @@ export const WashizuMatchGame: React.FC = () => {
         const sorted = [...match.players].sort((a, b) => b.score - a.score);
         const rankIdx = sorted.findIndex((p) => p.seat === 0);
         if (rankIdx >= 0 && rankIdx < 4) {
-          setPlayerStats((prev) => {
-            const nextPlacements: [number, number, number, number] = [
-              ...prev.placements,
-            ];
-            nextPlacements[rankIdx] += 1;
-            const next: WashizuPlayerStats = {
-              ...prev,
-              matchesPlayed: prev.matchesPlayed + 1,
-              placements: nextPlacements,
-            };
-            savePlayerStats(next);
-            return next;
+          const prev = loadPlayerStats();
+          const nextPlacements: [number, number, number, number] = [
+            ...prev.placements,
+          ];
+          nextPlacements[rankIdx] += 1;
+          savePlayerStats({
+            ...prev,
+            matchesPlayed: prev.matchesPlayed + 1,
+            placements: nextPlacements,
           });
         }
       }
@@ -475,7 +465,7 @@ export const WashizuMatchGame: React.FC = () => {
     return evaluateWashizuWin(match, 0, match.currentTsumo, true);
   }, [match]);
 
-  // 立直中は上がり牌以外を自動でツモ切りする
+  // 立直中は上がり牌以外を自動でツモ切り
   useEffect(() => {
     if (
       !match ||
@@ -506,9 +496,9 @@ export const WashizuMatchGame: React.FC = () => {
     return () => clearTimeout(timer);
   }, [match, humanTsumoWin]);
 
-  // 自分の待ち牌プレビュー
+  // 待ち牌プレビュー
   const waitPreview: { label: string; waits: TileTypeId[] } = useMemo(() => {
-    if (!match) return { label: '現在の待ち', waits: [] };
+    if (!match) return { label: '待ち', waits: [] };
     const human = match.players[0];
 
     if (
@@ -523,14 +513,14 @@ export const WashizuMatchGame: React.FC = () => {
       const picked = allTiles.find((t) => t.uid === selectedUid);
       if (picked && rem.length === 13 - human.melds.length * 3) {
         return {
-          label: `「${TILE_NAMES[picked.typeId]}」切り`,
+          label: `${TILE_NAMES[picked.typeId]}切り待ち`,
           waits: getWashizuPlayerWaits(rem, human.melds.length),
         };
       }
     }
 
     return {
-      label: '現在の待ち',
+      label: '待ち',
       waits: getWashizuPlayerWaits(human.hand, human.melds.length),
     };
   }, [match, selectedUid]);
@@ -558,6 +548,7 @@ export const WashizuMatchGame: React.FC = () => {
     setSelectedUid(null);
     setRiichiArmed(false);
     setChiPickerOpen(false);
+    setLastSavedPaifuId(null);
   }, []);
 
   const handleDiscardTile = (uid: string) => {
@@ -575,7 +566,7 @@ export const WashizuMatchGame: React.FC = () => {
   const handleTileClick = (uid: string) => {
     if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== 0) return;
     const human = match.players[0];
-    if (human.isRiichi) return; // 立直中は自動ツモ切り（アガリ時はツモボタン）
+    if (human.isRiichi) return;
 
     if (oneClickDiscard && !riichiArmed) {
       handleDiscardTile(uid);
@@ -590,7 +581,7 @@ export const WashizuMatchGame: React.FC = () => {
 
   const handleHumanTsumo = () => {
     if (!match || !humanTsumoWin || !match.currentTsumo) return;
-    confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+    confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
     setMatch(applyWashizuAgari(match, 0, null, match.currentTsumo, humanTsumoWin));
   };
 
@@ -603,7 +594,7 @@ export const WashizuMatchGame: React.FC = () => {
     ) {
       return;
     }
-    confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+    confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
     setChiPickerOpen(false);
     setMatch(
       applyWashizuAgari(
@@ -649,106 +640,36 @@ export const WashizuMatchGame: React.FC = () => {
     setMatch(proceedWashizuNextRound(match));
   };
 
-  if (activePaifu) {
-    return (
-      <PaifuViewer record={activePaifu} onClose={() => setActivePaifu(null)} />
-    );
-  }
-
+  // === ロビー画面（対局開始前） ===
   if (!match) {
     return (
-      <div className="space-y-4">
-        <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-6 sm:p-10 shadow-lg text-center text-white space-y-5">
-          <div className="space-y-2 max-w-lg mx-auto">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-              透明牌麻雀　4人東風戦
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-              全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
-              <br className="hidden sm:inline" />
-              透けて見える相手の手牌と河を読み切り、東風戦（25,000点持ち）を制しましょう。
+      <div className="h-full flex items-center justify-center p-3 sm:p-6 bg-[#1a1c20] overflow-hidden">
+        <div className="w-full max-w-3xl mahjong-table-bg border-[8px] border-[#3b2818] p-8 sm:p-12 text-center space-y-6">
+          <div className="space-y-2">
+            <p className="text-xs font-bold tracking-widest text-[#e0b868]">
+              GLASS MAHJONG
             </p>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-2 text-[11px] text-emerald-100">
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              ポン・チー・カン対応
-            </span>
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              立直中 自動ツモ切り
-            </span>
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              牌譜リプレイ（全オープン可）
-            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#f7f5eb]">
+              透明牌麻雀　四人東風戦
+            </h2>
+            <p className="text-xs sm:text-sm text-[#f7f5eb]/80 max-w-md mx-auto leading-relaxed">
+              全136枚中3/4が透明ガラス牌、1/4が非公開の黒牌。
+              <br />
+              透けた手牌と河から黒牌を読み切る25,000点持ち東風戦。
+            </p>
           </div>
 
           <div>
             <button
               type="button"
               onClick={handleRestartMatch}
-              className="px-8 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-base shadow-md inline-flex items-center gap-2 transition"
+              className="px-10 py-3.5 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-base inline-flex items-center gap-2 transition border border-[#f5dca0]"
             >
               <Play className="w-5 h-5 fill-current" />
               対局開始
             </button>
           </div>
         </div>
-
-        {/* 過去の牌譜一覧 */}
-        <section className="bg-white border border-stone-300 rounded-lg p-4 space-y-3 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <History className="w-4 h-4 text-[#146c3f]" />
-              <h3 className="text-sm font-bold text-slate-900">
-                過去の牌譜（直近{paifuRecords.length}局）
-              </h3>
-            </div>
-            {paifuRecords.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setPaifuRecords(clearPaifuRecords())}
-                className="text-[11px] text-stone-500 hover:text-stone-800 underline"
-              >
-                履歴削除
-              </button>
-            )}
-          </div>
-          {paifuRecords.length === 0 ? (
-            <p className="text-xs text-stone-500">
-              まだ牌譜がありません。1局打つと自動で保存され、CPUの手牌を全オープンして振り返ることができます。
-            </p>
-          ) : (
-            <div className="space-y-1.5">
-              {paifuRecords.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded px-3 py-2 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-slate-900">{rec.title}</span>
-                    <span className="text-[11px] text-stone-500 ml-2">
-                      ({rec.steps.length}手)
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActivePaifu(rec)}
-                    className="px-3 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold text-xs transition"
-                  >
-                    牌譜を見る
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <PlayerStatsPanel
-          stats={playerStats}
-          onReset={() => setPlayerStats(resetPlayerStats())}
-        />
-
-        <LeaderboardPanel ruleId="washizu" ruleName="透明牌麻雀" scoreUnit="点" />
       </div>
     );
   }
@@ -763,50 +684,43 @@ export const WashizuMatchGame: React.FC = () => {
   const sortedStandings = [...match.players].sort((a, b) => b.score - a.score);
   const humanRank = sortedStandings.findIndex((p) => p.seat === 0) + 1;
 
+  const isCallPrompt =
+    match.phase === 'call_prompt' && Boolean(match.humanCalls) && Boolean(match.lastDiscard);
+  const showActionButtons =
+    isCallPrompt ||
+    canDeclareRiichiNow ||
+    (Boolean(humanTsumoWin) && match.phase === 'player_action');
+
   return (
     <div
       ref={tableWrapperRef}
-      className={
-        isFullscreen
-          ? 'fixed inset-0 z-50 overflow-y-auto bg-[#edf1ee] p-2 sm:p-4 space-y-3'
-          : 'space-y-4'
-      }
+      className={`h-full flex flex-col bg-[#1a1c20] overflow-hidden ${
+        isFullscreen ? 'fixed inset-0 z-50 p-2' : 'p-1.5 sm:p-2'
+      }`}
     >
-      {/* 上部コントロールバー（明るい白カード） */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-300 rounded-lg px-4 py-2.5 shadow-sm">
-        <div className="flex items-center gap-3 text-xs">
-          <span className="px-2.5 py-1 rounded bg-[#146c3f] text-white font-bold">
+      {/* 極薄・卓上コントロールバー (h-8 固定) */}
+      <div className="h-8 shrink-0 flex items-center justify-between px-2 text-[11px] text-[#d1d5db]">
+        <div className="flex items-center gap-2 tabular-nums">
+          <span className="px-2 py-0.5 bg-[#22252b] border border-[#363a44] text-[#e0b868] font-bold">
             東{match.kyoku}局 {match.honba}本場
           </span>
-          <span className="text-stone-600 hidden sm:inline">
-            ガラス牌(3/4)は公開・黒牌(1/4)のみ「？」で非公開
+          <span className="text-[#9ca3af] hidden sm:inline">
+            {match.phase === 'player_action'
+              ? human.isRiichi
+                ? '立直中（自動ツモ切り）'
+                : match.currentTsumo
+                ? 'あなたのツモ番'
+                : '鳴き後：打牌選択'
+              : match.phase === 'cpu_thinking'
+              ? `${match.players[match.currentTurnSeat].name} 思考中`
+              : match.phase === 'call_prompt'
+              ? '鳴き・ロン選択'
+              : '局終了'}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1 transition"
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" /> 全画面を解除
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" /> 全画面
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
-            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold transition"
-          >
-            CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
-          </button>
-          <label className="flex items-center gap-1.5 text-xs text-stone-700 cursor-pointer select-none">
+        <div className="flex items-center gap-1.5">
+          <label className="hidden sm:flex items-center gap-1 text-[#9ca3af] cursor-pointer mr-1">
             <input
               type="checkbox"
               checked={oneClickDiscard}
@@ -814,72 +728,96 @@ export const WashizuMatchGame: React.FC = () => {
                 setOneClickDiscard(e.target.checked);
                 setSelectedUid(null);
               }}
-              className="accent-[#146c3f]"
+              className="accent-[#e0b868]"
             />
             1クリック打牌
           </label>
           <button
             type="button"
-            onClick={() => setMatch(null)}
-            className="px-3 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold transition"
+            onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
+            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db]"
           >
-            ロビーへ
+            速度:{cpuDelayMs === 1100 ? '標準' : '速'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db] flex items-center gap-1"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3 h-3" /> 解除
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3 h-3" /> 全画面
+              </>
+            )}
           </button>
           <button
             type="button"
             onClick={handleRestartMatch}
-            className="px-3 py-1.5 rounded bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold flex items-center gap-1 transition"
+            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db] flex items-center gap-1"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            やり直す
+            <RotateCcw className="w-3 h-3" /> やり直す
+          </button>
+          <button
+            type="button"
+            onClick={() => setMatch(null)}
+            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#b32424] border border-[#363a44] text-[#d1d5db]"
+          >
+            終了
           </button>
         </div>
       </div>
 
-      {/* === 木枠＋緑ラシャの麻雀卓 === */}
-      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-3 sm:p-4 shadow-lg space-y-3 text-white relative">
-        {/* 立直・鳴き（ポン/チー/カン）通知バナー（absolute配置で上下ブレ防止） */}
-        {callBanner && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+      {/* === 1画面完結 麻雀卓 (flex-1 min-h-0 overflow-hidden) === */}
+      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#3b2818] p-2 sm:p-3 flex flex-col justify-between relative overflow-hidden">
+        {/* 鳴き・立直 通知（absolute配置で0pxレイアウト揺れ） */}
+        <div
+          className={`absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none ${
+            callBanner ? 'visible' : 'invisible'
+          }`}
+        >
+          {callBanner && (
             <div
-              className={`px-5 py-2 rounded-lg border-2 shadow-lg font-bold text-sm sm:text-base flex items-center gap-2 whitespace-nowrap ${
+              className={`px-4 py-1.5 border font-bold text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap ${
                 callBanner.kind === 'riichi'
-                  ? 'bg-rose-700 border-amber-300 text-white'
-                  : callBanner.kind === 'pon'
-                  ? 'bg-emerald-700 border-emerald-300 text-white'
-                  : callBanner.kind === 'chi'
-                  ? 'bg-sky-700 border-sky-300 text-white'
-                  : 'bg-amber-700 border-amber-300 text-white'
+                  ? 'bg-[#b32424] border-[#e0b868] text-[#f7f5eb]'
+                  : 'bg-[#14171a] border-[#e0b868] text-[#e0b868]'
               }`}
             >
               <span>{callBanner.playerName}</span>
-              <span className="text-amber-200">{callBanner.actionLabel}</span>
+              <span>{callBanner.actionLabel}</span>
               {callBanner.tileName && (
-                <span className="text-xs bg-black/30 px-2 py-0.5 rounded">
-                  {callBanner.tileName}
-                </span>
+                <span className="text-[#f7f5eb]">[{callBanner.tileName}]</span>
               )}
             </div>
-          </div>
-        )}
-        {/* 1. 対面（上辺）の手牌 */}
-        <div className="flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-2 text-xs bg-[#10261b] px-3 py-1 rounded border border-emerald-900">
-            <span className="font-bold text-amber-300">
+          )}
+        </div>
+
+        {/* 1. 対面（上辺） */}
+        <div className="shrink-0 flex flex-col items-center gap-1">
+          <div
+            className={`flex items-center gap-2 text-[11px] bg-[#14171a] px-2.5 py-0.5 border tabular-nums ${
+              toimen.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+            }`}
+          >
+            <span className="font-bold text-[#e0b868]">
               {getWashizuSeatWindLabel(2, match.dealerSeat)}
             </span>
-            <span className="font-bold text-white">{toimen.name}</span>
-            <span className="font-bold text-stone-200">
+            <span className="font-bold text-[#f7f5eb]">{toimen.name}</span>
+            <span className="font-bold text-[#e0b868]">
               {toimen.score.toLocaleString()}
             </span>
             {toimen.isRiichi && (
-              <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+              <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[10px] font-bold">
                 立直
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <div className="flex flex-row-reverse flex-wrap justify-center gap-0.5">
+          <div className="flex items-center justify-center gap-2">
+            <div className="flex flex-row-reverse justify-center gap-0.5">
               {toimen.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -892,29 +830,29 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
         </div>
 
-        {/* 2. 中央卓エリア */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-          {/* 左端：上家（CPU 3）の手牌（外側=左向き） */}
-          <div
-            className={`lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 rounded-lg p-2 border ${
-              kami.isRiichi ? 'border-rose-500 ring-1 ring-rose-500/60' : 'border-emerald-900/50'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
-              <span className="font-bold text-amber-300">
+        {/* 2. 中央卓エリア（上家・十字河4つ＋コンパス・下家） */}
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-1.5 items-center my-1">
+          {/* 左：上家 */}
+          <div className="col-span-2 flex flex-col items-center gap-1">
+            <div
+              className={`flex flex-wrap items-center justify-center gap-1 text-[10px] bg-[#14171a] px-1.5 py-0.5 border tabular-nums ${
+                kami.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+              }`}
+            >
+              <span className="font-bold text-[#e0b868]">
                 {getWashizuSeatWindLabel(3, match.dealerSeat)}
               </span>
-              <span className="font-bold text-white">{kami.name}</span>
-              <span className="font-bold text-stone-200">
+              <span className="font-bold text-[#f7f5eb]">{kami.name}</span>
+              <span className="font-bold text-[#e0b868]">
                 {kami.score.toLocaleString()}
               </span>
               {kami.isRiichi && (
-                <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+                <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[9px] font-bold">
                   立直
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
+            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center max-h-[260px] overflow-hidden">
               {kami.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -926,9 +864,9 @@ export const WashizuMatchGame: React.FC = () => {
             <MeldStrip melds={kami.melds} size="xs" />
           </div>
 
-          {/* 中央：十字型の河 ＋ 卓コンパス */}
-          <div className="lg:col-span-8 space-y-2">
-            <div className="max-w-[196px] mx-auto">
+          {/* 中央：十字の河 ＋ 中央コンパス */}
+          <div className="col-span-8 flex flex-col items-center justify-center gap-1.5">
+            <div className="w-[176px] sm:w-[196px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -937,62 +875,60 @@ export const WashizuMatchGame: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-              <div className="sm:col-span-4 flex justify-end">
-                <RiverGrid
-                  discards={kami.discards}
-                  lastDiscardUid={lastDiscardUid}
-                  label="上家の河"
-                  seatPosition="left"
-                />
-              </div>
+            <div className="flex items-center justify-center gap-1.5">
+              <RiverGrid
+                discards={kami.discards}
+                lastDiscardUid={lastDiscardUid}
+                label="上家の河"
+                seatPosition="left"
+              />
 
-              {/* 中央卓コンパス */}
-              <div className="sm:col-span-4 bg-[#121e19] border-2 border-[#8c6b3f] rounded-lg p-2.5 text-center space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] text-stone-300 px-1">
-                  <span className={match.currentTurnSeat === 2 ? 'text-amber-300 font-bold' : ''}>
-                    対:{getWashizuSeatWindLabel(2, match.dealerSeat)} {toimen.score.toLocaleString()}
+              {/* 卓中央コンパス（等幅数字 tabular-nums） */}
+              <div className="w-[136px] sm:w-[158px] h-[156px] sm:h-[176px] bg-[#14171a] border-2 border-[#e0b868]/60 p-2 flex flex-col justify-between text-center tabular-nums">
+                <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
+                  <span className={match.currentTurnSeat === 2 ? 'text-[#e0b868] font-bold' : ''}>
+                    対:{getWashizuSeatWindLabel(2, match.dealerSeat)}
                   </span>
-                  <span className="font-bold text-white">残 {remainingDraws}</span>
+                  <span className="text-[#f7f5eb] font-bold">残 {remainingDraws}</span>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 py-1 border-y border-stone-700">
-                  <div>
-                    <p className="text-xs font-bold text-amber-300">
-                      東{match.kyoku}局 {match.honba}本場
-                    </p>
-                    <p className="text-[10px] text-stone-300">
-                      ドラ: <strong className="text-white">{TILE_NAMES[doraTileId]}</strong>
-                      {match.riichiSticks > 0 ? ` / 棒${match.riichiSticks}` : ''}
-                    </p>
+                <div className="border-y border-[#2c3038] py-1.5 space-y-1">
+                  <p className="text-xs font-bold text-[#e0b868]">
+                    東{match.kyoku}局 {match.honba}本場
+                  </p>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className="text-[10px] text-[#d1d5db]">
+                      ドラ <strong className="text-[#f7f5eb]">{TILE_NAMES[doraTileId]}</strong>
+                    </span>
+                    <MahjongTile tile={{ typeId: match.doraIndicator }} size="xs" isDora />
                   </div>
-                  <MahjongTile tile={{ typeId: match.doraIndicator }} size="xs" isDora />
+                  <p className="text-[10px] text-[#b32424] font-bold h-3.5">
+                    {match.riichiSticks > 0 ? `供託 ${match.riichiSticks}本` : ''}
+                  </p>
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] text-stone-300 px-1">
-                  <span className={match.currentTurnSeat === 3 ? 'text-amber-300 font-bold' : ''}>
+                <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
+                  <span className={match.currentTurnSeat === 3 ? 'text-[#e0b868] font-bold' : ''}>
                     上:{getWashizuSeatWindLabel(3, match.dealerSeat)}
                   </span>
-                  <span className={match.currentTurnSeat === 0 ? 'text-amber-300 font-bold' : ''}>
+                  <span className={match.currentTurnSeat === 0 ? 'text-[#e0b868] font-bold' : ''}>
                     自:{getWashizuSeatWindLabel(0, match.dealerSeat)} {human.score.toLocaleString()}
                   </span>
-                  <span className={match.currentTurnSeat === 1 ? 'text-amber-300 font-bold' : ''}>
+                  <span className={match.currentTurnSeat === 1 ? 'text-[#e0b868] font-bold' : ''}>
                     下:{getWashizuSeatWindLabel(1, match.dealerSeat)}
                   </span>
                 </div>
               </div>
 
-              <div className="sm:col-span-4 flex justify-start">
-                <RiverGrid
-                  discards={shimo.discards}
-                  lastDiscardUid={lastDiscardUid}
-                  label="下家の河"
-                  seatPosition="right"
-                />
-              </div>
+              <RiverGrid
+                discards={shimo.discards}
+                lastDiscardUid={lastDiscardUid}
+                label="下家の河"
+                seatPosition="right"
+              />
             </div>
 
-            <div className="max-w-[196px] mx-auto">
+            <div className="w-[176px] sm:w-[196px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1002,27 +938,27 @@ export const WashizuMatchGame: React.FC = () => {
             </div>
           </div>
 
-          {/* 右端：下家（CPU 1）の手牌（外側=右向き） */}
-          <div
-            className={`lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 rounded-lg p-2 border ${
-              shimo.isRiichi ? 'border-rose-500 ring-1 ring-rose-500/60' : 'border-emerald-900/50'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
-              <span className="font-bold text-amber-300">
+          {/* 右：下家 */}
+          <div className="col-span-2 flex flex-col items-center gap-1">
+            <div
+              className={`flex flex-wrap items-center justify-center gap-1 text-[10px] bg-[#14171a] px-1.5 py-0.5 border tabular-nums ${
+                shimo.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+              }`}
+            >
+              <span className="font-bold text-[#e0b868]">
                 {getWashizuSeatWindLabel(1, match.dealerSeat)}
               </span>
-              <span className="font-bold text-white">{shimo.name}</span>
-              <span className="font-bold text-stone-200">
+              <span className="font-bold text-[#f7f5eb]">{shimo.name}</span>
+              <span className="font-bold text-[#e0b868]">
                 {shimo.score.toLocaleString()}
               </span>
               {shimo.isRiichi && (
-                <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[10px] font-bold">
+                <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[9px] font-bold">
                   立直
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap lg:flex-col-reverse gap-0.5 justify-center items-center">
+            <div className="grid grid-cols-2 lg:flex lg:flex-col-reverse gap-0.5 justify-items-center items-center max-h-[260px] overflow-hidden">
               {shimo.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -1035,136 +971,16 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
         </div>
 
-        {/* 3. 固定高さアクション・ステータスバー（上下ブレ防止） */}
-        <div className="min-h-[52px] bg-[#121e19] border border-emerald-900/80 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          {match.phase === 'call_prompt' && match.humanCalls && match.lastDiscard ? (
-            <>
-              <div className="flex items-center gap-2">
-                <MahjongTile tile={match.lastDiscard.tile} size="xs" />
-                <span className="text-xs font-bold text-amber-200">
-                  {match.players[match.lastDiscard.seat].name} の「
-                  {TILE_NAMES[match.lastDiscard.tile.typeId]}」
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {match.humanCalls.canRon && (
-                  <button
-                    type="button"
-                    onClick={handleHumanRon}
-                    className="px-4 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm"
-                  >
-                    ロン ({match.humanCalls.canRon.rankName})
-                  </button>
-                )}
-                {match.humanCalls.canPon && (
-                  <button
-                    type="button"
-                    onClick={handleHumanPon}
-                    className="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm"
-                  >
-                    ポン
-                  </button>
-                )}
-                {match.humanCalls.chiOptions.length === 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handleHumanChi(match.humanCalls!.chiOptions[0])}
-                    className="px-3.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm"
-                  >
-                    チー
-                  </button>
-                )}
-                {match.humanCalls.chiOptions.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setChiPickerOpen((prev) => !prev)}
-                    className="px-3.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm"
-                  >
-                    チー ({match.humanCalls.chiOptions.length}通り)
-                  </button>
-                )}
-                {match.humanCalls.canDaiminkan && (
-                  <button
-                    type="button"
-                    onClick={handleHumanKan}
-                    className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs sm:text-sm"
-                  >
-                    カン
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleSkipCall}
-                  className="px-3 py-1.5 rounded bg-stone-700 hover:bg-stone-600 text-stone-200 font-bold text-xs flex items-center gap-1"
-                >
-                  <SkipForward className="w-3.5 h-3.5" /> スルー
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-bold">
-                  {getWashizuSeatWindLabel(0, match.dealerSeat)}家
-                </span>
-                <span className="font-bold text-white">
-                  {human.name}：{human.score.toLocaleString()}点
-                </span>
-                {match.phase === 'player_action' && !human.isRiichi && (
-                  <span className="text-amber-300 font-bold">
-                    {match.currentTsumo ? 'あなたのツモ番' : '鳴き後：切る牌を選択'}
-                  </span>
-                )}
-                {match.phase === 'cpu_thinking' && (
-                  <span className="text-stone-300">
-                    {match.players[match.currentTurnSeat].name} の番...
-                  </span>
-                )}
-                {human.isRiichi && (
-                  <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
-                    立直中（自動ツモ切り）
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {canDeclareRiichiNow && (
-                  <button
-                    type="button"
-                    onClick={() => setRiichiArmed((prev) => !prev)}
-                    className={`px-3.5 py-1 rounded text-xs font-bold transition ${
-                      riichiArmed
-                        ? 'bg-rose-600 text-white ring-2 ring-amber-300'
-                        : 'bg-rose-700 hover:bg-rose-600 text-white'
-                    }`}
-                  >
-                    {riichiArmed ? '立直宣言中（切る牌を選択）' : '立直 (-1,000)'}
-                  </button>
-                )}
-                {humanTsumoWin && match.phase === 'player_action' && (
-                  <button
-                    type="button"
-                    onClick={handleHumanTsumo}
-                    className="px-4 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow"
-                  >
-                    ツモ！({humanTsumoWin.rankName})
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {chiPickerOpen && match.phase === 'call_prompt' && match.humanCalls && (
-          <div className="bg-[#121e19] border border-stone-600 rounded-lg p-2.5 flex flex-wrap items-center justify-center gap-3">
-            <span className="text-xs font-bold text-stone-200">チーの組み合わせを選択:</span>
+        {/* チー組み合わせ選択（floating overlay、レイアウト揺れゼロ） */}
+        {chiPickerOpen && isCallPrompt && match.humanCalls && (
+          <div className="absolute bottom-[132px] left-1/2 -translate-x-1/2 z-30 bg-[#14171a] border-2 border-[#e0b868] p-2.5 flex items-center gap-2.5">
+            <span className="text-xs font-bold text-[#e0b868]">チー選択:</span>
             {match.humanCalls.chiOptions.map((opt, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => handleHumanChi(opt)}
-                className="flex items-center gap-0.5 bg-stone-800 hover:bg-stone-700 border border-stone-500 rounded p-1 transition"
+                className="flex items-center gap-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868]/60 p-1"
               >
                 {opt.previewTileIds.map((tid, i) => (
                   <MahjongTile key={i} tile={{ typeId: tid }} size="xs" />
@@ -1174,24 +990,127 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
         )}
 
-        {/* 4. 自分の手牌＆待ち牌バー（固定高さで上下ブレ防止） */}
-        <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-2.5">
-          <div className="min-h-[40px] flex items-center gap-1.5 text-xs bg-black/25 border border-emerald-900/50 px-2.5 py-1 rounded">
-            <Eye className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-            <span className="text-stone-200 font-bold shrink-0">{waitPreview.label}:</span>
-            {waitPreview.waits.length === 0 ? (
-              <span className="text-stone-400">ノーテン</span>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1">
-                {waitPreview.waits.map((tid) => (
+        {/* 3. 自分の下部エリア（すべて固定高さで上下ブレを完全防止） */}
+        <div className="shrink-0 space-y-1">
+          {/* 固定高さアクションスロット (h-10) */}
+          <div className="h-10 flex items-center justify-between px-2 bg-[#14171a]/85 border border-white/10">
+            <div className="flex items-center gap-2 text-xs tabular-nums">
+              <span className="px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold">
+                {getWashizuSeatWindLabel(0, match.dealerSeat)}家
+              </span>
+              <span className="font-bold text-[#f7f5eb]">
+                {human.name}：{human.score.toLocaleString()}点
+              </span>
+              <span
+                className={`text-[11px] font-bold ${
+                  waitPreview.waits.length > 0 ? 'visible text-[#e0b868]' : 'invisible'
+                }`}
+              >
+                （{waitPreview.label}）
+              </span>
+              <div
+                className={`flex items-center gap-0.5 ${
+                  waitPreview.waits.length > 0 ? 'visible' : 'invisible'
+                }`}
+              >
+                {waitPreview.waits.slice(0, 6).map((tid) => (
                   <MahjongTile key={tid} tile={{ typeId: tid }} size="xs" />
                 ))}
               </div>
-            )}
+            </div>
+
+            {/* アクションボタン群（非表示時は invisible で領域確保） */}
+            <div
+              className={`flex items-center gap-1.5 ${
+                showActionButtons ? 'visible' : 'invisible'
+              }`}
+            >
+              {isCallPrompt && match.humanCalls && (
+                <>
+                  {match.humanCalls.canRon && (
+                    <button
+                      type="button"
+                      onClick={handleHumanRon}
+                      className="px-3.5 py-1 bg-[#b32424] hover:bg-[#c92a2a] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
+                    >
+                      ロン ({match.humanCalls.canRon.rankName})
+                    </button>
+                  )}
+                  {match.humanCalls.canPon && (
+                    <button
+                      type="button"
+                      onClick={handleHumanPon}
+                      className="px-3 py-1 bg-[#1e5631] hover:bg-[#24663b] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
+                    >
+                      ポン
+                    </button>
+                  )}
+                  {match.humanCalls.chiOptions.length === 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleHumanChi(match.humanCalls!.chiOptions[0])}
+                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#e0b868] font-bold text-xs"
+                    >
+                      チー
+                    </button>
+                  )}
+                  {match.humanCalls.chiOptions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setChiPickerOpen((prev) => !prev)}
+                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#e0b868] font-bold text-xs"
+                    >
+                      チー({match.humanCalls.chiOptions.length})
+                    </button>
+                  )}
+                  {match.humanCalls.canDaiminkan && (
+                    <button
+                      type="button"
+                      onClick={handleHumanKan}
+                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
+                    >
+                      カン
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSkipCall}
+                    className="px-2.5 py-1 bg-[#1a1c20] hover:bg-[#2c3038] border border-[#4a4e57] text-[#9ca3af] font-bold text-xs flex items-center gap-1"
+                  >
+                    <SkipForward className="w-3 h-3" /> スルー
+                  </button>
+                </>
+              )}
+
+              {canDeclareRiichiNow && (
+                <button
+                  type="button"
+                  onClick={() => setRiichiArmed((prev) => !prev)}
+                  className={`px-3 py-1 font-bold text-xs border ${
+                    riichiArmed
+                      ? 'bg-[#b32424] border-[#e0b868] text-[#f7f5eb]'
+                      : 'bg-[#22252b] hover:bg-[#b32424] border-[#b32424] text-[#f7f5eb]'
+                  }`}
+                >
+                  {riichiArmed ? '立直宣言中（牌を選択）' : '立直'}
+                </button>
+              )}
+
+              {humanTsumoWin && match.phase === 'player_action' && (
+                <button
+                  type="button"
+                  onClick={handleHumanTsumo}
+                  className="px-4 py-1 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs border border-[#f5dca0]"
+                >
+                  ツモ ({humanTsumoWin.rankName})
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <div className="flex flex-wrap items-center justify-center gap-1">
+          {/* 自分の手牌 (h-[64px] 固定) */}
+          <div className="h-[64px] flex items-center justify-center gap-3 bg-black/25 border border-white/10 px-2">
+            <div className="flex items-center justify-center gap-0.5 sm:gap-1">
               {human.hand.map((tile) => (
                 <MahjongTile
                   key={tile.uid}
@@ -1224,105 +1143,73 @@ export const WashizuMatchGame: React.FC = () => {
           </div>
         </div>
 
-        {/* 局終了結果 */}
+        {/* === 局終了モーダルオーバーレイ（レイアウト揺れゼロ） === */}
         {match.phase === 'round_end' && match.roundResult && (
-          <div className="bg-[#121e19] border-2 border-amber-400 rounded-lg p-4 space-y-3">
-            {match.roundResult.type === 'agari' && match.roundResult.agari ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-amber-400" />
-                  <h3 className="text-base sm:text-lg font-bold text-amber-300">
-                    {match.players[match.roundResult.agari.winnerSeat].name} の
-                    {match.roundResult.agari.loserSeat === null ? 'ツモ' : 'ロン'}和了（
-                    {match.roundResult.agari.scoreResult.rankName}{' '}
-                    {match.roundResult.agari.scoreResult.points.toLocaleString()}点）
-                  </h3>
-                </div>
+          <div className="absolute inset-0 z-40 bg-black/75 flex items-center justify-center p-3">
+            <div className="w-full max-w-2xl bg-[#1a1c20] border-2 border-[#e0b868] p-4 space-y-3 max-h-full overflow-y-auto">
+              {match.roundResult.type === 'agari' && match.roundResult.agari ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-[#e0b868]" />
+                    <h3 className="text-base font-bold text-[#e0b868] tabular-nums">
+                      {match.players[match.roundResult.agari.winnerSeat].name} の
+                      {match.roundResult.agari.loserSeat === null ? 'ツモ' : 'ロン'}和了（
+                      {match.roundResult.agari.scoreResult.rankName}{' '}
+                      {match.roundResult.agari.scoreResult.points.toLocaleString()}点）
+                    </h3>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-2 bg-black/30 p-2.5 rounded">
-                  <div className="flex flex-wrap gap-1">
-                    {match.players[match.roundResult.agari.winnerSeat].hand.map((t) => (
-                      <MahjongTile key={t.uid} tile={t} size="sm" />
-                    ))}
-                    <MahjongTile
-                      tile={match.roundResult.agari.winningTile}
-                      size="sm"
-                      isTsumo
+                  <div className="flex flex-wrap items-center gap-2 bg-[#14161a] p-2.5 border border-[#323640]">
+                    <div className="flex flex-wrap gap-0.5">
+                      {match.players[match.roundResult.agari.winnerSeat].hand.map((t) => (
+                        <MahjongTile key={t.uid} tile={t} size="xs" />
+                      ))}
+                      <MahjongTile
+                        tile={match.roundResult.agari.winningTile}
+                        size="xs"
+                        isTsumo
+                      />
+                    </div>
+                    <MeldStrip
+                      melds={match.players[match.roundResult.agari.winnerSeat].melds}
+                      size="xs"
                     />
                   </div>
-                  <MeldStrip
-                    melds={match.players[match.roundResult.agari.winnerSeat].melds}
-                    size="sm"
-                  />
-                </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {match.roundResult.agari.scoreResult.yaku.map((y, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded bg-stone-800 border border-stone-600 text-xs font-bold text-stone-100"
-                    >
-                      {y.name} ({y.han}翻)
-                    </span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="text-amber-300 font-bold text-base">
-                流局（荒牌平局）
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {match.players.map((p, idx) => {
-                const delta = match.roundResult!.pointDeltas[idx];
-                return (
-                  <div
-                    key={p.seat}
-                    className="bg-black/30 border border-stone-700 rounded p-2 text-xs"
-                  >
-                    <p className="font-bold text-white">{p.name}</p>
-                    <p className="text-amber-300 font-bold">
-                      {p.score.toLocaleString()}点
-                    </p>
-                    <p
-                      className={`font-bold ${
-                        delta > 0
-                          ? 'text-emerald-400'
-                          : delta < 0
-                          ? 'text-rose-400'
-                          : 'text-stone-400'
-                      }`}
-                    >
-                      {delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString()}
-                    </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {match.roundResult.agari.scoreResult.yaku.map((y, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 bg-[#22252b] border border-[#363a44] text-xs font-bold text-[#f7f5eb] tabular-nums"
+                      >
+                        {y.name} ({y.han}翻)
+                      </span>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
+                </>
+              ) : (
+                <div className="text-[#e0b868] font-bold text-base">
+                  流局（荒牌平局）
+                </div>
+              )}
 
-            {/* 全他家の黒牌オープン（局終了時の答え合わせ） */}
-            <div className="bg-black/30 border border-stone-700 rounded p-3 space-y-2">
-              <p className="text-xs font-bold text-amber-300">
-                黒牌オープン（他家の手牌公開 ※金枠が隠されていた黒牌）
-              </p>
-              <div className="space-y-2">
+              {/* 黒牌オープン */}
+              <div className="bg-[#14161a] border border-[#323640] p-2.5 space-y-1.5">
+                <p className="text-[11px] font-bold text-[#e0b868]">
+                  黒牌オープン（金枠が非公開だった黒牌）
+                </p>
                 {([1, 2, 3] as SeatIndex[]).map((seat) => {
                   const opp = match.players[seat];
                   return (
-                    <div key={seat} className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold text-stone-300 w-20 shrink-0">
+                    <div key={seat} className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-[#9ca3af] w-16 shrink-0">
                         {opp.name}:
                       </span>
                       <div className="flex flex-wrap gap-0.5">
                         {opp.hand.map((t) => (
                           <div
                             key={t.uid}
-                            className={
-                              !t.isGlass
-                                ? 'ring-2 ring-amber-400 rounded-[4px]'
-                                : ''
-                            }
+                            className={!t.isGlass ? 'ring-1 ring-[#e0b868]' : ''}
                           >
                             <MahjongTile tile={t} size="xs" />
                           </div>
@@ -1333,88 +1220,104 @@ export const WashizuMatchGame: React.FC = () => {
                   );
                 })}
               </div>
-            </div>
 
-            <div className="flex flex-wrap justify-end gap-2">
-              {paifuRecords[0] && (
+              {/* 点数移動 */}
+              <div className="grid grid-cols-4 gap-2 tabular-nums">
+                {match.players.map((p, idx) => {
+                  const delta = match.roundResult!.pointDeltas[idx];
+                  return (
+                    <div
+                      key={p.seat}
+                      className="bg-[#22252b] border border-[#363a44] p-2 text-xs"
+                    >
+                      <p className="font-bold text-[#f7f5eb] truncate">{p.name}</p>
+                      <p className="text-[#e0b868] font-bold">
+                        {p.score.toLocaleString()}
+                      </p>
+                      <p
+                        className={`font-bold ${
+                          delta > 0
+                            ? 'text-[#6ee7b7]'
+                            : delta < 0
+                            ? 'text-[#e06c6c]'
+                            : 'text-[#9ca3af]'
+                        }`}
+                      >
+                        {delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString()}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                {lastSavedPaifuId && onOpenPaifu && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPaifu(lastSavedPaifuId)}
+                    className="px-4 py-1.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#3e434e] text-[#f7f5eb] font-bold text-xs flex items-center gap-1"
+                  >
+                    <History className="w-3.5 h-3.5" /> 牌譜を見る
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setActivePaifu(paifuRecords[0])}
-                  className="px-4 py-2 rounded bg-stone-700 hover:bg-stone-600 text-white font-bold text-sm flex items-center gap-1.5 transition"
+                  onClick={handleNextRound}
+                  className="px-5 py-1.5 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs"
                 >
-                  <History className="w-4 h-4" />
-                  この局の牌譜を見る
+                  次の局へ
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={handleNextRound}
-                className="px-5 py-2 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
-              >
-                次の局へ
-              </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* 終局結果 */}
+        {/* === 終局オーバーレイ === */}
         {match.phase === 'match_end' && (
-          <div className="bg-[#121e19] border-2 border-amber-400 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 text-amber-300 font-bold text-lg">
-              <Trophy className="w-5 h-5" />
-              <span>東風戦 終局 — あなたは第{humanRank}位</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              {sortedStandings.map((p, idx) => (
-                <div
-                  key={p.seat}
-                  className={`rounded p-3 border ${
-                    p.seat === 0
-                      ? 'bg-emerald-950 border-amber-400'
-                      : 'bg-black/30 border-stone-700'
-                  }`}
+          <div className="absolute inset-0 z-40 bg-black/80 flex items-center justify-center p-4">
+            <div className="w-full max-w-xl bg-[#1a1c20] border-2 border-[#e0b868] p-5 space-y-4">
+              <div className="flex items-center gap-2 text-[#e0b868] font-bold text-lg">
+                <Trophy className="w-5 h-5" />
+                <span>東風戦 終局 — 第{humanRank}位</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+                {sortedStandings.map((p, idx) => (
+                  <div
+                    key={p.seat}
+                    className={`p-2.5 border ${
+                      p.seat === 0
+                        ? 'bg-[#1e5631]/40 border-[#e0b868]'
+                        : 'bg-[#22252b] border-[#363a44]'
+                    }`}
+                  >
+                    <p className="text-xs text-[#e0b868] font-bold">#{idx + 1}</p>
+                    <p className="text-sm font-bold text-[#f7f5eb]">{p.name}</p>
+                    <p className="text-sm font-bold text-[#e0b868]">
+                      {p.score.toLocaleString()}点
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMatch(null)}
+                  className="px-4 py-2 bg-[#22252b] hover:bg-[#2c3038] border border-[#3e434e] text-[#f7f5eb] font-bold text-xs"
                 >
-                  <p className="text-xs text-amber-300 font-bold">#{idx + 1}</p>
-                  <p className="text-sm font-bold text-white">{p.name}</p>
-                  <p className="text-base font-bold text-stone-100">
-                    {p.score.toLocaleString()}点
-                  </p>
-                </div>
-              ))}
+                  ロビーへ
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestartMatch}
+                  className="px-5 py-2 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs"
+                >
+                  もう一戦打つ
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleRestartMatch}
-              className="px-5 py-2 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
-            >
-              もう一戦打つ
-            </button>
           </div>
         )}
       </div>
-
-      {/* プレイヤー戦績パネル */}
-      <PlayerStatsPanel
-        stats={playerStats}
-        onReset={() => setPlayerStats(resetPlayerStats())}
-      />
-
-      {/* ランキング */}
-      <LeaderboardPanel
-        ruleId="washizu"
-        ruleName="透明牌麻雀"
-        scoreUnit="点"
-        latestScore={
-          match.phase === 'match_end'
-            ? {
-                score: Math.max(0, human.score),
-                rankName: `東風戦 第${humanRank}位`,
-                detailSummary: `最終持ち点 ${human.score.toLocaleString()}点（透明牌麻雀 CPU3人戦）`,
-                turnsUsed: match.turnCount,
-              }
-            : null
-        }
-      />
     </div>
   );
 };

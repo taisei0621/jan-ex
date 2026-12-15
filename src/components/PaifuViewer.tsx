@@ -215,11 +215,11 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
   return (
     <div className="space-y-4">
       {/* 牌譜コントロールバー */}
-      <div className="bg-white border border-stone-300 rounded-lg p-3.5 shadow-sm space-y-3">
+      <div className="bg-[#22252b] border border-[#363a44] p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-bold text-stone-500">牌譜リプレイ</p>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
+            <p className="text-[11px] font-bold text-[#9ca3af]">牌譜リプレイ</p>
+            <h3 className="text-sm sm:text-base font-bold text-[#f7f5eb]">
               {record.title}
             </h3>
           </div>
@@ -228,10 +228,10 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
             <button
               type="button"
               onClick={() => setRevealAllHands((prev) => !prev)}
-              className={`px-3 py-1.5 rounded text-xs font-bold border flex items-center gap-1.5 transition ${
+              className={`px-3 py-1.5 text-xs font-bold border flex items-center gap-1.5 transition ${
                 revealAllHands
-                  ? 'bg-amber-400 text-slate-950 border-amber-500'
-                  : 'bg-stone-100 text-stone-700 border-stone-300 hover:bg-stone-200'
+                  ? 'bg-[#e0b868] text-[#1a1c20] border-[#c49b4b]'
+                  : 'bg-[#1a1c20] text-[#d1d5db] border-[#3e434e] hover:bg-[#2c3038]'
               }`}
             >
               {revealAllHands ? (
@@ -250,22 +250,22 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold flex items-center gap-1 transition"
+              className="px-3 py-1.5 bg-[#1a1c20] hover:bg-[#2c3038] border border-[#3e434e] text-[#f7f5eb] text-xs font-bold flex items-center gap-1 transition"
             >
               <X className="w-3.5 h-3.5" />
-              閉じる
+              一覧へ戻る
             </button>
           </div>
         </div>
 
         {/* 再生ステップ操作 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50 border border-stone-200 rounded p-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#1a1c20] border border-[#323640] p-2.5">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setStepIdx(0)}
               disabled={safeIdx === 0}
-              className="p-1.5 rounded bg-white border border-stone-300 disabled:opacity-40 hover:bg-stone-100"
+              className="p-1.5 bg-[#22252b] border border-[#3e434e] text-[#f7f5eb] disabled:opacity-40 hover:bg-[#2c3038]"
               title="最初へ"
             >
               <ChevronsLeft className="w-4 h-4" />
@@ -274,7 +274,7 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               disabled={safeIdx === 0}
-              className="px-2.5 py-1.5 rounded bg-white border border-stone-300 disabled:opacity-40 hover:bg-stone-100 text-xs font-bold flex items-center gap-0.5"
+              className="px-2.5 py-1.5 bg-[#22252b] border border-[#3e434e] text-[#f7f5eb] disabled:opacity-40 hover:bg-[#2c3038] text-xs font-bold flex items-center gap-0.5"
             >
               <ChevronLeft className="w-4 h-4" /> 1手戻る
             </button>
@@ -282,7 +282,7 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               type="button"
               onClick={() => setStepIdx((i) => Math.min(totalSteps - 1, i + 1))}
               disabled={safeIdx >= totalSteps - 1}
-              className="px-2.5 py-1.5 rounded bg-[#146c3f] text-white disabled:opacity-40 hover:bg-[#0f5430] text-xs font-bold flex items-center gap-0.5"
+              className="px-2.5 py-1.5 bg-[#1e5631] border border-[#2d7a47] text-[#f7f5eb] disabled:opacity-40 hover:bg-[#24663b] text-xs font-bold flex items-center gap-0.5"
             >
               1手進む <ChevronRight className="w-4 h-4" />
             </button>
@@ -290,7 +290,7 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               type="button"
               onClick={() => setStepIdx(totalSteps - 1)}
               disabled={safeIdx >= totalSteps - 1}
-              className="p-1.5 rounded bg-white border border-stone-300 disabled:opacity-40 hover:bg-stone-100"
+              className="p-1.5 bg-[#22252b] border border-[#3e434e] text-[#f7f5eb] disabled:opacity-40 hover:bg-[#2c3038]"
               title="最後へ"
             >
               <ChevronsRight className="w-4 h-4" />
@@ -304,9 +304,9 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               max={Math.max(0, totalSteps - 1)}
               value={safeIdx}
               onChange={(e) => setStepIdx(Number(e.target.value))}
-              className="flex-1 accent-[#146c3f]"
+              className="flex-1 accent-[#e0b868]"
             />
-            <span className="text-xs font-bold text-slate-800 shrink-0">
+            <span className="text-xs font-bold text-[#f7f5eb] shrink-0 tabular-nums">
               {safeIdx + 1} / {totalSteps}手目：{step.label}
             </span>
           </div>
@@ -314,7 +314,7 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
       </div>
 
       {/* 牌譜卓表示 */}
-      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-3 sm:p-4 shadow-lg space-y-3 text-white">
+      <div className="mahjong-table-bg border-[6px] border-[#3b2818] p-3 sm:p-4 space-y-3 text-[#f7f5eb]">
         {/* 対面 */}
         <div className="flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-2 text-xs bg-[#10261b] px-3 py-1 rounded border border-emerald-900">

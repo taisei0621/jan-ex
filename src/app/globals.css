@@ -3,22 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --background: #edf1ee;
-  --foreground: #1e293b;
+  --background: #1a1c20;
+  --foreground: #f7f5eb;
 }
 
 body {
   color: var(--foreground);
   background-color: var(--background);
-  min-height: 100vh;
   font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-/* 雀卓のラシャ（フェルト）質感 */
+/* 落ち着いた王道の雀卓グリーン（フェルト質感） */
 .mahjong-table-bg {
-  background-color: #146c3f;
+  background-color: #1e5631;
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0),
-    radial-gradient(circle at center, #187d49 0%, #0f5430 100%);
-  background-size: 14px 14px, 100% 100%;
+    radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0),
+    radial-gradient(circle at center, #24663b 0%, #1b4d2c 100%);
+  background-size: 12px 12px, 100% 100%;
 }
