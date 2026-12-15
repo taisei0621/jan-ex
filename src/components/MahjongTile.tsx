@@ -28,17 +28,17 @@ interface MahjongTileProps {
 }
 
 const SIZE_CLASSES = {
-  xs: 'w-6 h-8 sm:w-7 sm:h-9 text-xs rounded-[3px]',
-  sm: 'w-8 h-11 text-sm rounded-[4px]',
-  md: 'w-10 h-[54px] sm:w-11 sm:h-[60px] text-base rounded-[4px]',
-  lg: 'w-12 h-[66px] text-lg rounded-[5px]',
+  xs: 'w-7 h-10 text-xs rounded-[4px]',
+  sm: 'w-9 h-[50px] text-sm rounded-[5px]',
+  md: 'w-11 h-[60px] sm:w-12 sm:h-[66px] text-base rounded-md',
+  lg: 'w-14 h-[76px] text-lg rounded-lg',
 };
 
 const YOKO_SIZE_CLASSES = {
-  xs: 'w-8 h-6 sm:w-9 sm:h-7 text-xs rounded-[3px]',
-  sm: 'w-11 h-8 text-sm rounded-[4px]',
-  md: 'w-[54px] h-10 sm:w-[60px] sm:h-11 text-base rounded-[4px]',
-  lg: 'w-[66px] h-12 text-lg rounded-[5px]',
+  xs: 'w-10 h-7 text-xs rounded-[4px]',
+  sm: 'w-[50px] h-9 text-sm rounded-[5px]',
+  md: 'w-[60px] h-11 sm:w-[66px] sm:h-12 text-base rounded-md',
+  lg: 'w-[76px] h-14 text-lg rounded-lg',
 };
 
 export const MahjongTile: React.FC<MahjongTileProps> = ({
@@ -51,7 +51,6 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
   onClick,
   disabled = false,
   className = '',
-  substitutedLabel,
 }) => {
   const sizeClass = isYoko ? YOKO_SIZE_CLASSES[size] : SIZE_CLASSES[size];
 
@@ -62,15 +61,17 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
         type="button"
         disabled={disabled || !onClick}
         onClick={onClick}
-        title="非公開の黒牌"
-        className={`relative flex items-center justify-center select-none border border-[#4a4e57] bg-[#1f2228] text-[#e0b868] ${sizeClass} ${
-          onClick && !disabled ? 'cursor-pointer' : 'cursor-default'
-        } ${isTsumo ? 'ml-2' : ''} ${className}`}
+        title="非公開の黒牌（不透明牌）"
+        className={`relative flex flex-col items-center justify-center select-none border border-slate-700 bg-gradient-to-b from-slate-800 via-slate-900 to-black text-slate-400 shadow-md transition-all duration-150 ${sizeClass} ${
+          selected ? '-translate-y-3 ring-2 ring-amber-400 z-10' : ''
+        } ${onClick && !disabled ? 'cursor-pointer hover:-translate-y-1' : 'cursor-default'} ${
+          isTsumo ? 'ml-2 sm:ml-3' : ''
+        } ${className}`}
       >
-        <div className="w-[74%] h-[76%] rounded-[2px] border border-[#3a3e46] bg-[#14161a] flex items-center justify-center">
-          <span className="text-[10px] font-bold">？</span>
+        <div className="w-[76%] h-[78%] rounded-[3px] border border-slate-600/60 bg-gradient-to-br from-slate-800 to-slate-950 flex items-center justify-center">
+          <span className="text-amber-400/80 font-black text-xs sm:text-sm">？</span>
         </div>
-        <div className="absolute inset-x-0 -bottom-[2px] h-[2px] bg-[#0e1013] rounded-b-[3px] pointer-events-none" />
+        <div className="absolute inset-x-0 -bottom-[3px] h-[3px] bg-slate-950 rounded-b-[4px] pointer-events-none" />
       </button>
     );
   }
@@ -81,11 +82,9 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
   const imgSrc = getTileImagePath(typeId, isRed, 'l', isYoko);
   const tileLabel = typeId >= 0 && typeId < 34 ? TILE_NAMES[typeId] : '牌';
 
-  // 透明牌（ガラス牌）：卓の緑がうっすら透ける半透明ガラス質感 + 白い縁ハイライト
-  // 通常牌（不透明）：明るい象牙色 (#f7f5eb)
   const baseStyle = isGlass
-    ? 'bg-[rgba(255,255,255,0.35)] border-white/75 shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)]'
-    : 'bg-[#f7f5eb] border-[#c8c2b0]';
+    ? 'bg-cyan-100/20 backdrop-blur-[2px] border-cyan-200/70 shadow-[0_4px_14px_rgba(34,211,238,0.22),inset_0_1px_4px_rgba(255,255,255,0.6)]'
+    : 'bg-white border-stone-300 shadow-[0_2px_4px_rgba(0,0,0,0.45)]';
 
   return (
     <button
@@ -93,38 +92,39 @@ export const MahjongTile: React.FC<MahjongTileProps> = ({
       disabled={disabled || !onClick}
       onClick={onClick}
       title={`${tileLabel}${isRed ? '（赤ドラ）' : ''}${
-        isGlass ? '（透明ガラス牌）' : '（黒牌・不透明）'
-      }${substitutedLabel ? ` ${substitutedLabel}` : ''}`}
-      className={`relative flex items-center justify-center select-none border transition-transform duration-100 ${sizeClass} ${baseStyle} ${
+        isGlass ? '（透明ガラス牌）' : '（黒牌）'
+      }`}
+      className={`relative flex items-center justify-center select-none border overflow-visible transition-all duration-150 ${sizeClass} ${baseStyle} ${
         selected
-          ? '-translate-y-2.5 ring-2 ring-[#e0b868] z-10'
+          ? '-translate-y-3 ring-2 ring-amber-400 shadow-[0_0_15px_rgba(251,191,36,0.7)] z-10'
           : onClick && !disabled
-          ? 'cursor-pointer hover:-translate-y-1'
+          ? 'cursor-pointer hover:-translate-y-1.5 hover:ring-1 hover:ring-amber-300/80'
           : 'cursor-default'
-      } ${isTsumo ? 'ml-2 sm:ml-2.5' : ''} ${className}`}
+      } ${isTsumo ? 'ml-2 sm:ml-3' : ''} ${className}`}
     >
-      {/* 牌の底面の厚み */}
-      <div
-        className={`absolute inset-x-0 -bottom-[2px] h-[2px] rounded-b-[3px] pointer-events-none ${
-          isGlass ? 'bg-white/35' : 'bg-[#a8824c]'
-        }`}
-      />
+      {!isGlass ? (
+        <div className="absolute inset-x-0 -bottom-[3px] h-[3px] rounded-b-[4px] pointer-events-none bg-amber-600/85" />
+      ) : (
+        <div className="absolute inset-x-0 -bottom-[3px] h-[3px] bg-cyan-400/35 rounded-b-[4px] pointer-events-none" />
+      )}
 
-      {/* 牌の絵柄（透明牌は白地を透過させつつ文字・図柄をくっきり濃く表示） */}
       <img
         src={imgSrc}
         alt={tileLabel}
         draggable={false}
-        className={`w-[88%] h-[88%] object-contain rounded-[2px] pointer-events-none select-none ${
-          isGlass ? 'mix-blend-multiply contrast-150' : ''
+        className={`w-full h-full object-contain rounded-[3px] pointer-events-none select-none ${
+          isGlass ? 'opacity-70 mix-blend-screen brightness-110 contrast-125' : ''
         }`}
       />
 
-      {/* ドラ／赤ドラインジケータ */}
+      {isGlass && (
+        <div className="absolute inset-0 rounded-[4px] bg-gradient-to-tr from-transparent via-white/25 to-cyan-200/35 pointer-events-none" />
+      )}
+
       {(isRed || isDora) && (
         <span
-          className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#1a1c20] pointer-events-none ${
-            isRed ? 'bg-[#b32424]' : 'bg-[#e0b868]'
+          className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border border-black/40 shadow-sm pointer-events-none ${
+            isRed ? 'bg-rose-500' : 'bg-amber-400'
           }`}
         />
       )}

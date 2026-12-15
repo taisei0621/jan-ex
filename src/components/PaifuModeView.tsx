@@ -32,7 +32,7 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
 
   if (selected) {
     return (
-      <div className="h-full overflow-y-auto p-3 sm:p-4 bg-[#1a1c20]">
+      <div className="h-full overflow-y-auto p-3 sm:p-4 bg-[#edf1ee]">
         <div className="max-w-5xl mx-auto">
           <PaifuViewer record={selected} onClose={() => setSelected(null)} />
         </div>
@@ -41,12 +41,12 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
   }
 
   return (
-    <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#1a1c20]">
-      <div className="max-w-4xl mx-auto bg-[#22252b] border border-[#363a44] p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#323640] pb-3">
+    <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee]">
+      <div className="max-w-4xl mx-auto bg-white border border-stone-300 rounded-lg p-4 sm:p-5 space-y-4 shadow-sm">
+        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#e0b868]" />
-            <h2 className="text-sm sm:text-base font-bold text-[#f7f5eb]">
+            <History className="w-4 h-4 text-[#146c3f]" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
               牌譜再生アーカイブ（直近{records.length}局）
             </h2>
           </div>
@@ -57,7 +57,7 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
                 setRecords(clearPaifuRecords());
                 setSelected(null);
               }}
-              className="px-2.5 py-1 bg-[#1a1c20] hover:bg-[#2c3038] border border-[#3e434e] text-[#9ca3af] text-xs font-bold flex items-center gap-1"
+              className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-600 text-xs font-bold flex items-center gap-1"
             >
               <Trash2 className="w-3.5 h-3.5" /> 履歴削除
             </button>
@@ -65,7 +65,7 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
         </div>
 
         {records.length === 0 ? (
-          <p className="text-xs text-[#9ca3af] py-6 text-center">
+          <p className="text-xs text-stone-500 py-6 text-center">
             保存された牌譜がまだありません。対局モードで1局終了すると自動で記録されます。
           </p>
         ) : (
@@ -73,18 +73,18 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
             {records.map((rec) => (
               <div
                 key={rec.id}
-                className="flex flex-wrap items-center justify-between gap-2 bg-[#1a1c20] border border-[#323640] px-3.5 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded px-3.5 py-2.5 text-xs"
               >
                 <div className="tabular-nums">
-                  <span className="font-bold text-[#f7f5eb]">{rec.title}</span>
-                  <span className="text-[#9ca3af] ml-2">({rec.steps.length}手)</span>
+                  <span className="font-bold text-slate-900">{rec.title}</span>
+                  <span className="text-stone-500 ml-2">({rec.steps.length}手)</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelected(rec)}
-                  className="px-3.5 py-1.5 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs transition"
+                  className="px-3.5 py-1.5 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold text-xs transition"
                 >
-                  再生する
+                  牌譜を見る
                 </button>
               </div>
             ))}

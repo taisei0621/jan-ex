@@ -643,27 +643,36 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   // === ロビー画面（対局開始前） ===
   if (!match) {
     return (
-      <div className="h-full flex items-center justify-center p-3 sm:p-6 bg-[#1a1c20] overflow-hidden">
-        <div className="w-full max-w-3xl mahjong-table-bg border-[8px] border-[#3b2818] p-8 sm:p-12 text-center space-y-6">
-          <div className="space-y-2">
-            <p className="text-xs font-bold tracking-widest text-[#e0b868]">
-              GLASS MAHJONG
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#f7f5eb]">
-              透明牌麻雀　四人東風戦
+      <div className="h-full flex items-center justify-center p-3 sm:p-6 bg-[#edf1ee] overflow-hidden">
+        <div className="w-full max-w-3xl mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-8 sm:p-12 shadow-lg text-center text-white space-y-5">
+          <div className="space-y-2 max-w-lg mx-auto">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+              透明牌麻雀　4人東風戦
             </h2>
-            <p className="text-xs sm:text-sm text-[#f7f5eb]/80 max-w-md mx-auto leading-relaxed">
-              全136枚中3/4が透明ガラス牌、1/4が非公開の黒牌。
-              <br />
-              透けた手牌と河から黒牌を読み切る25,000点持ち東風戦。
+            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+              全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
+              <br className="hidden sm:inline" />
+              透けて見える相手の手牌と河を読み切り、東風戦（25,000点持ち）を制しましょう。
             </p>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2 text-[11px] text-emerald-100">
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              ポン・チー・カン対応
+            </span>
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              立直中 自動ツモ切り
+            </span>
+            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
+              牌譜リプレイ（全オープン可）
+            </span>
           </div>
 
           <div>
             <button
               type="button"
               onClick={handleRestartMatch}
-              className="px-10 py-3.5 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-base inline-flex items-center gap-2 transition border border-[#f5dca0]"
+              className="px-8 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-base shadow-md inline-flex items-center gap-2 transition"
             >
               <Play className="w-5 h-5 fill-current" />
               対局開始
@@ -694,17 +703,17 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   return (
     <div
       ref={tableWrapperRef}
-      className={`h-full flex flex-col bg-[#1a1c20] overflow-hidden ${
-        isFullscreen ? 'fixed inset-0 z-50 p-2' : 'p-1.5 sm:p-2'
+      className={`h-full flex flex-col bg-[#edf1ee] overflow-hidden ${
+        isFullscreen ? 'fixed inset-0 z-50 p-2' : 'p-2 sm:p-3 gap-2'
       }`}
     >
-      {/* 極薄・卓上コントロールバー (h-8 固定) */}
-      <div className="h-8 shrink-0 flex items-center justify-between px-2 text-[11px] text-[#d1d5db]">
+      {/* 上部コントロールバー（明るい白カード） */}
+      <div className="h-10 shrink-0 flex items-center justify-between bg-white border border-stone-300 rounded-lg px-3 shadow-sm text-xs">
         <div className="flex items-center gap-2 tabular-nums">
-          <span className="px-2 py-0.5 bg-[#22252b] border border-[#363a44] text-[#e0b868] font-bold">
+          <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
             東{match.kyoku}局 {match.honba}本場
           </span>
-          <span className="text-[#9ca3af] hidden sm:inline">
+          <span className="text-stone-600 hidden sm:inline">
             {match.phase === 'player_action'
               ? human.isRiichi
                 ? '立直中（自動ツモ切り）'
@@ -720,7 +729,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <label className="hidden sm:flex items-center gap-1 text-[#9ca3af] cursor-pointer mr-1">
+          <label className="hidden sm:flex items-center gap-1 text-stone-700 cursor-pointer mr-1">
             <input
               type="checkbox"
               checked={oneClickDiscard}
@@ -728,51 +737,51 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 setOneClickDiscard(e.target.checked);
                 setSelectedUid(null);
               }}
-              className="accent-[#e0b868]"
+              className="accent-[#146c3f]"
             />
             1クリック打牌
           </label>
           <button
             type="button"
             onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
-            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db]"
+            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold"
           >
-            速度:{cpuDelayMs === 1100 ? '標準' : '速'}
+            CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
           </button>
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db] flex items-center gap-1"
+            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold flex items-center gap-1"
           >
             {isFullscreen ? (
               <>
-                <Minimize2 className="w-3 h-3" /> 解除
+                <Minimize2 className="w-3.5 h-3.5" /> 解除
               </>
             ) : (
               <>
-                <Maximize2 className="w-3 h-3" /> 全画面
+                <Maximize2 className="w-3.5 h-3.5" /> 全画面
               </>
             )}
           </button>
           <button
             type="button"
             onClick={handleRestartMatch}
-            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#363a44] text-[#d1d5db] flex items-center gap-1"
+            className="px-2.5 py-1 rounded bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center gap-1"
           >
-            <RotateCcw className="w-3 h-3" /> やり直す
+            <RotateCcw className="w-3.5 h-3.5" /> やり直す
           </button>
           <button
             type="button"
             onClick={() => setMatch(null)}
-            className="px-2 py-0.5 bg-[#22252b] hover:bg-[#b32424] border border-[#363a44] text-[#d1d5db]"
+            className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold"
           >
-            終了
+            ロビーへ
           </button>
         </div>
       </div>
 
-      {/* === 1画面完結 麻雀卓 (flex-1 min-h-0 overflow-hidden) === */}
-      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#3b2818] p-2 sm:p-3 flex flex-col justify-between relative overflow-hidden">
+      {/* === 1画面完結 麻雀卓 (木枠 #6b4423 + ラシャ #146c3f) === */}
+      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
         {/* 鳴き・立直 通知（absolute配置で0pxレイアウト揺れ） */}
         <div
           className={`absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none ${

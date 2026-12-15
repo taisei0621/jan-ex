@@ -18,7 +18,7 @@ export const StatsModeView: React.FC = () => {
   }, []);
 
   return (
-    <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#1a1c20]">
+    <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee]">
       <div className="max-w-5xl mx-auto space-y-5">
         <PlayerStatsPanel
           stats={stats}
