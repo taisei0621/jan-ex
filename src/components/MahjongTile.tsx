@@ -16,7 +16,7 @@ interface MahjongTileProps {
         isGold?: boolean;
         isWhitePocchi?: boolean;
       };
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xxs' | 'xs' | 'sm' | 'md' | 'lg';
   selected?: boolean;
   isTsumo?: boolean;
   isDora?: boolean;
@@ -28,6 +28,7 @@ interface MahjongTileProps {
 }
 
 const SIZE_CLASSES = {
+  xxs: 'w-5 h-[26px] text-[10px] rounded-[3px]',
   xs: 'w-7 h-10 text-xs rounded-[4px]',
   sm: 'w-9 h-[50px] text-sm rounded-[5px]',
   md: 'w-11 h-[60px] sm:w-12 sm:h-[66px] text-base rounded-md',
@@ -35,6 +36,7 @@ const SIZE_CLASSES = {
 };
 
 const YOKO_SIZE_CLASSES = {
+  xxs: 'w-[26px] h-5 text-[10px] rounded-[3px]',
   xs: 'w-10 h-7 text-xs rounded-[4px]',
   sm: 'w-[50px] h-9 text-sm rounded-[5px]',
   md: 'w-[60px] h-11 sm:w-[66px] sm:h-12 text-base rounded-md',

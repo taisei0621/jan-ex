@@ -30,6 +30,7 @@ import {
   Meld,
   proceedWashizuNextRound,
   SeatIndex,
+  sortPlayerHandManually,
   WashizuMatchState,
   WashizuPlayerState,
 } from '@/engine/washizuMatchEngine';
@@ -61,9 +62,10 @@ function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
 const RotatedTile: React.FC<{
   tile: Parameters<typeof MahjongTile>[0]['tile'];
   angle: 0 | 90 | 180 | -90;
+  tileSize?: 'xxs' | 'xs';
   isRiichiDeclare?: boolean;
   isLatest?: boolean;
-}> = ({ tile, angle, isRiichiDeclare = false, isLatest = false }) => {
+}> = ({ tile, angle, tileSize = 'xs', isRiichiDeclare = false, isLatest = false }) => {
   const effectiveAngle = isRiichiDeclare
     ? angle === 0
       ? 90
@@ -82,14 +84,23 @@ const RotatedTile: React.FC<{
       ? 'rotate-180'
       : '';
 
+  const boxClass =
+    tileSize === 'xxs'
+      ? isSideways
+        ? 'w-[26px] h-5'
+        : 'w-5 h-[26px]'
+      : isSideways
+      ? 'w-8 h-6 sm:w-9 sm:h-7'
+      : 'w-6 h-8 sm:w-7 sm:h-9';
+
   return (
     <div
-      className={`flex items-center justify-center shrink-0 ${
-        isSideways ? 'w-8 h-6 sm:w-9 sm:h-7' : 'w-6 h-8 sm:w-7 sm:h-9'
-      } ${isLatest ? 'ring-2 ring-[#e0b868] rounded-[3px]' : ''}`}
+      className={`flex items-center justify-center shrink-0 ${boxClass} ${
+        isLatest ? 'ring-2 ring-amber-400 rounded-[3px]' : ''
+      }`}
     >
       <div className={rotClass}>
-        <MahjongTile tile={tile} size="xs" />
+        <MahjongTile tile={tile} size={tileSize} />
       </div>
     </div>
   );
@@ -227,6 +238,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [riichiArmed, setRiichiArmed] = useState(false);
   const [oneClickDiscard, setOneClickDiscard] = useState(true);
+  const [autoSort, setAutoSort] = useState(true);
+  const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -385,12 +398,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         }
 
         const { discardUid, shouldRiichi } = chooseWashizuCpuDiscard(prev, curSeat);
-        return executeWashizuDiscard(prev, curSeat, discardUid, shouldRiichi);
+        return executeWashizuDiscard(prev, curSeat, discardUid, shouldRiichi, {
+          humanNoCall: noCall,
+        });
       });
     }, cpuDelayMs);
 
     return () => clearTimeout(timer);
-  }, [match, cpuDelayMs]);
+  }, [match, cpuDelayMs, noCall]);
 
   // 局終了・終局時の戦績自動保存（バックグラウンドのみ、画面には出さない）
   useEffect(() => {
@@ -489,12 +504,15 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         ) {
           return prev;
         }
-        return executeWashizuDiscard(prev, 0, prev.currentTsumo.uid, false);
+        return executeWashizuDiscard(prev, 0, prev.currentTsumo.uid, false, {
+          autoSort,
+          humanNoCall: noCall,
+        });
       });
     }, 420);
 
     return () => clearTimeout(timer);
-  }, [match, humanTsumoWin]);
+  }, [match, humanTsumoWin, autoSort, noCall]);
 
   // 待ち牌プレビュー
   const waitPreview: { label: string; waits: TileTypeId[] } = useMemo(() => {
@@ -557,7 +575,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     if (human.isRiichi && match.currentTsumo && uid !== match.currentTsumo.uid) return;
 
     setMatch((prev) =>
-      prev ? executeWashizuDiscard(prev, 0, uid, riichiArmed) : prev
+      prev
+        ? executeWashizuDiscard(prev, 0, uid, riichiArmed, {
+            autoSort,
+            humanNoCall: noCall,
+          })
+        : prev
     );
     setSelectedUid(null);
     setRiichiArmed(false);
@@ -610,19 +633,19 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const handleHumanPon = () => {
     if (!match || match.phase !== 'call_prompt' || !match.humanCalls?.canPon) return;
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'pon'));
+    setMatch(executeCall(match, 0, 'pon', undefined, autoSort));
   };
 
   const handleHumanKan = () => {
     if (!match || match.phase !== 'call_prompt' || !match.humanCalls?.canDaiminkan) return;
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'daiminkan'));
+    setMatch(executeCall(match, 0, 'daiminkan', undefined, autoSort));
   };
 
   const handleHumanChi = (opt: ChiOption) => {
     if (!match || match.phase !== 'call_prompt') return;
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'chi', opt));
+    setMatch(executeCall(match, 0, 'chi', opt, autoSort));
   };
 
   const handleSkipCall = () => {
@@ -643,40 +666,85 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   // === ロビー画面（対局開始前） ===
   if (!match) {
     return (
-      <div className="h-full flex items-center justify-center p-3 sm:p-6 bg-[#edf1ee] overflow-hidden">
-        <div className="w-full max-w-3xl mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-8 sm:p-12 shadow-lg text-center text-white space-y-5">
-          <div className="space-y-2 max-w-lg mx-auto">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-              透明牌麻雀　4人東風戦
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-              全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
-              <br className="hidden sm:inline" />
-              透けて見える相手の手牌と河を読み切り、東風戦（25,000点持ち）を制しましょう。
-            </p>
-          </div>
+      <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee] flex items-center justify-center">
+        <div className="w-full max-w-4xl space-y-4">
+          <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-6 sm:p-8 shadow-lg text-white space-y-6">
+            <div className="text-center space-y-2">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                透明牌麻雀　4人東風戦
+              </h2>
+              <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl mx-auto leading-relaxed">
+                全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
+                透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち東風戦を制しましょう。
+              </p>
+            </div>
 
-          <div className="flex flex-wrap justify-center gap-2 text-[11px] text-emerald-100">
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              ポン・チー・カン対応
-            </span>
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              立直中 自動ツモ切り
-            </span>
-            <span className="px-2.5 py-1 rounded bg-black/25 border border-emerald-900/60">
-              牌譜リプレイ（全オープン可）
-            </span>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
+              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
+                <p className="text-xs font-bold text-amber-300">透明牌 75%</p>
+                <p className="text-[11px] text-emerald-100/85">
+                  各牌種3枚が透けて見え、1枚だけの「黒牌」が心理戦の鍵になります。
+                </p>
+              </div>
+              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
+                <p className="text-xs font-bold text-amber-300">ブラフ理牌あり</p>
+                <p className="text-[11px] text-emerald-100/85">
+                  CPUは時々黒牌の位置をずらして理牌し、あなたの推理を欺きます。
+                </p>
+              </div>
+              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
+                <p className="text-xs font-bold text-amber-300">鳴き・立直対応</p>
+                <p className="text-[11px] text-emerald-100/85">
+                  ポン・チー・カン、立直中自動ツモ切り、鳴きなし/自動理牌OFFも切替可能。
+                </p>
+              </div>
+              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
+                <p className="text-xs font-bold text-amber-300">黒牌オープン＆牌譜</p>
+                <p className="text-[11px] text-emerald-100/85">
+                  局終了時に全員の黒牌を公開。全手順は自動保存され牌譜再生で確認できます。
+                </p>
+              </div>
+            </div>
 
-          <div>
-            <button
-              type="button"
-              onClick={handleRestartMatch}
-              className="px-8 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-base shadow-md inline-flex items-center gap-2 transition"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              対局開始
-            </button>
+            {/* 事前設定＆対局開始ボタン */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-black/25 border border-emerald-900/60 rounded-lg p-4">
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoSort}
+                    onChange={(e) => setAutoSort(e.target.checked)}
+                    className="accent-amber-400"
+                  />
+                  自動理牌
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={noCall}
+                    onChange={(e) => setNoCall(e.target.checked)}
+                    className="accent-amber-400"
+                  />
+                  鳴きなし
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold"
+                >
+                  CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRestartMatch}
+                className="w-full sm:w-auto px-10 py-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-md inline-flex items-center justify-center gap-2 transition"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                対局開始
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -728,8 +796,41 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <label className="hidden sm:flex items-center gap-1 text-stone-700 cursor-pointer mr-1">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setNoCall((v) => !v)}
+            className={`px-2.5 py-1 rounded border font-bold transition ${
+              noCall
+                ? 'bg-rose-600 text-white border-rose-700'
+                : 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-700'
+            }`}
+          >
+            鳴きなし: {noCall ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoSort((v) => !v)}
+            className={`px-2.5 py-1 rounded border font-bold transition ${
+              !autoSort
+                ? 'bg-amber-100 text-amber-900 border-amber-400'
+                : 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-700'
+            }`}
+          >
+            自動理牌: {autoSort ? 'ON' : 'OFF'}
+          </button>
+          {!autoSort && (
+            <button
+              type="button"
+              onClick={() =>
+                setMatch((prev) => (prev ? sortPlayerHandManually(prev, 0) : prev))
+              }
+              className="px-2.5 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold"
+            >
+              手動理牌
+            </button>
+          )}
+          <label className="hidden md:flex items-center gap-1 text-stone-700 cursor-pointer ml-1">
             <input
               type="checkbox"
               checked={oneClickDiscard}
@@ -746,7 +847,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
             className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold"
           >
-            CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
+            速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
           </button>
           <button
             type="button"
@@ -861,12 +962,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center max-h-[260px] overflow-hidden">
+            <div className="flex flex-col gap-0.5 items-center">
               {kami.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
                   tile={toVisibleOpponentTile(t)}
                   angle={90}
+                  tileSize="xxs"
                 />
               ))}
             </div>
@@ -967,12 +1069,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:flex lg:flex-col-reverse gap-0.5 justify-items-center items-center max-h-[260px] overflow-hidden">
+            <div className="flex flex-col-reverse gap-0.5 items-center">
               {shimo.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
                   tile={toVisibleOpponentTile(t)}
                   angle={-90}
+                  tileSize="xxs"
                 />
               ))}
             </div>
@@ -980,19 +1083,85 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
         </div>
 
+        {/* 大きな鳴き・ロン フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
+        {isCallPrompt && match.humanCalls && match.lastDiscard && (
+          <div className="absolute bottom-[118px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-center gap-2.5 max-w-[95%]">
+            <div className="flex items-center gap-2 mr-1">
+              <MahjongTile tile={match.lastDiscard.tile} size="sm" />
+              <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
+                {match.players[match.lastDiscard.seat].name}「
+                {TILE_NAMES[match.lastDiscard.tile.typeId]}」
+              </span>
+            </div>
+
+            {match.humanCalls.canRon && (
+              <button
+                type="button"
+                onClick={handleHumanRon}
+                className="px-6 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 border border-amber-300 text-white font-black text-sm sm:text-base shadow-lg"
+              >
+                ロン！ ({match.humanCalls.canRon.rankName})
+              </button>
+            )}
+            {match.humanCalls.canPon && (
+              <button
+                type="button"
+                onClick={handleHumanPon}
+                className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm sm:text-base shadow-lg"
+              >
+                ポン
+              </button>
+            )}
+            {match.humanCalls.chiOptions.length === 1 && (
+              <button
+                type="button"
+                onClick={() => handleHumanChi(match.humanCalls!.chiOptions[0])}
+                className="px-6 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-sm sm:text-base shadow-lg"
+              >
+                チー
+              </button>
+            )}
+            {match.humanCalls.chiOptions.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setChiPickerOpen((prev) => !prev)}
+                className="px-6 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-sm sm:text-base shadow-lg"
+              >
+                チー ({match.humanCalls.chiOptions.length}通り)
+              </button>
+            )}
+            {match.humanCalls.canDaiminkan && (
+              <button
+                type="button"
+                onClick={handleHumanKan}
+                className="px-6 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm sm:text-base shadow-lg"
+              >
+                カン
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSkipCall}
+              className="px-5 py-2.5 rounded-lg bg-stone-700 hover:bg-stone-600 text-stone-100 font-bold text-sm flex items-center gap-1"
+            >
+              <SkipForward className="w-4 h-4" /> スルー
+            </button>
+          </div>
+        )}
+
         {/* チー組み合わせ選択（floating overlay、レイアウト揺れゼロ） */}
         {chiPickerOpen && isCallPrompt && match.humanCalls && (
-          <div className="absolute bottom-[132px] left-1/2 -translate-x-1/2 z-30 bg-[#14171a] border-2 border-[#e0b868] p-2.5 flex items-center gap-2.5">
+          <div className="absolute bottom-[194px] left-1/2 -translate-x-1/2 z-30 bg-[#14171a] border-2 border-[#e0b868] rounded-lg p-2.5 flex items-center gap-2.5 shadow-xl">
             <span className="text-xs font-bold text-[#e0b868]">チー選択:</span>
             {match.humanCalls.chiOptions.map((opt, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => handleHumanChi(opt)}
-                className="flex items-center gap-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868]/60 p-1"
+                className="flex items-center gap-0.5 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868]/60 p-1.5 rounded"
               >
                 {opt.previewTileIds.map((tid, i) => (
-                  <MahjongTile key={i} tile={{ typeId: tid }} size="xs" />
+                  <MahjongTile key={i} tile={{ typeId: tid }} size="sm" />
                 ))}
               </button>
             ))}
@@ -1028,74 +1197,19 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               </div>
             </div>
 
-            {/* アクションボタン群（非表示時は invisible で領域確保） */}
+            {/* リーチ・ツモボタン（非表示時は invisible で領域確保） */}
             <div
-              className={`flex items-center gap-1.5 ${
-                showActionButtons ? 'visible' : 'invisible'
+              className={`flex items-center gap-2 ${
+                canDeclareRiichiNow || (Boolean(humanTsumoWin) && match.phase === 'player_action')
+                  ? 'visible'
+                  : 'invisible'
               }`}
             >
-              {isCallPrompt && match.humanCalls && (
-                <>
-                  {match.humanCalls.canRon && (
-                    <button
-                      type="button"
-                      onClick={handleHumanRon}
-                      className="px-3.5 py-1 bg-[#b32424] hover:bg-[#c92a2a] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
-                    >
-                      ロン ({match.humanCalls.canRon.rankName})
-                    </button>
-                  )}
-                  {match.humanCalls.canPon && (
-                    <button
-                      type="button"
-                      onClick={handleHumanPon}
-                      className="px-3 py-1 bg-[#1e5631] hover:bg-[#24663b] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
-                    >
-                      ポン
-                    </button>
-                  )}
-                  {match.humanCalls.chiOptions.length === 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleHumanChi(match.humanCalls!.chiOptions[0])}
-                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#e0b868] font-bold text-xs"
-                    >
-                      チー
-                    </button>
-                  )}
-                  {match.humanCalls.chiOptions.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setChiPickerOpen((prev) => !prev)}
-                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#e0b868] font-bold text-xs"
-                    >
-                      チー({match.humanCalls.chiOptions.length})
-                    </button>
-                  )}
-                  {match.humanCalls.canDaiminkan && (
-                    <button
-                      type="button"
-                      onClick={handleHumanKan}
-                      className="px-3 py-1 bg-[#22252b] hover:bg-[#2c3038] border border-[#e0b868] text-[#f7f5eb] font-bold text-xs"
-                    >
-                      カン
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSkipCall}
-                    className="px-2.5 py-1 bg-[#1a1c20] hover:bg-[#2c3038] border border-[#4a4e57] text-[#9ca3af] font-bold text-xs flex items-center gap-1"
-                  >
-                    <SkipForward className="w-3 h-3" /> スルー
-                  </button>
-                </>
-              )}
-
               {canDeclareRiichiNow && (
                 <button
                   type="button"
                   onClick={() => setRiichiArmed((prev) => !prev)}
-                  className={`px-3 py-1 font-bold text-xs border ${
+                  className={`px-4 py-1.5 rounded font-bold text-xs border ${
                     riichiArmed
                       ? 'bg-[#b32424] border-[#e0b868] text-[#f7f5eb]'
                       : 'bg-[#22252b] hover:bg-[#b32424] border-[#b32424] text-[#f7f5eb]'
@@ -1109,9 +1223,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <button
                   type="button"
                   onClick={handleHumanTsumo}
-                  className="px-4 py-1 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs border border-[#f5dca0]"
+                  className="px-5 py-1.5 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm"
                 >
-                  ツモ ({humanTsumoWin.rankName})
+                  ツモ！ ({humanTsumoWin.rankName})
                 </button>
               )}
             </div>
@@ -1211,8 +1325,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   const opp = match.players[seat];
                   return (
                     <div key={seat} className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold text-[#9ca3af] w-16 shrink-0">
-                        {opp.name}:
+                      <span className="text-[10px] font-bold text-[#9ca3af] w-24 shrink-0">
+                        {opp.name}
+                        {opp.deceptiveOrder ? ' (ブラフ)' : ''}:
                       </span>
                       <div className="flex flex-wrap gap-0.5">
                         {opp.hand.map((t) => (

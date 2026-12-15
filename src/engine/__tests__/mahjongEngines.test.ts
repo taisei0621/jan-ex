@@ -313,6 +313,40 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     expect(decision.discardUid).toBe('north-30');
     expect(decision.shouldRiichi).toBe(true);
   });
+
+  it('autoSort=false時は手牌を並び替えず、humanNoCall=true時はポン待ちで止まらない', () => {
+    const match = initWashizuMatch();
+    const unsorted = makeTiles([25, 0, 12, 31, 31, 1, 2, 13, 14, 20, 21, 22, 23]);
+    const junkCpu = makeTiles([0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 28, 29, 30]);
+    const whiteTile: TileInstance = { uid: 'cpu-white', typeId: 31, isGlass: true };
+    const testState = {
+      ...match,
+      currentTurnSeat: 3 as const,
+      currentTsumo: whiteTile,
+      players: match.players.map((p, i) =>
+        i === 0
+          ? { ...p, hand: unsorted, melds: [] }
+          : { ...p, hand: junkCpu, melds: [] }
+      ) as typeof match.players,
+    };
+
+    // humanNoCall=true でCPUが白を切ってもcall_promptにならずツモ番へ進む
+    const afterCpuDiscard = executeWashizuDiscard(testState, 3, 'cpu-white', false, {
+      humanNoCall: true,
+    });
+    expect(afterCpuDiscard.phase).toBe('player_action');
+    expect(afterCpuDiscard.currentTurnSeat).toBe(0);
+
+    // autoSort=false で自分が切っても25が先頭のまま維持される
+    const afterHumanDiscard = executeWashizuDiscard(
+      afterCpuDiscard,
+      0,
+      afterCpuDiscard.currentTsumo!.uid,
+      false,
+      { autoSort: false }
+    );
+    expect(afterHumanDiscard.players[0].hand[0].typeId).toBe(25);
+  });
 });
 
 describe('プレイヤー戦績集計', () => {

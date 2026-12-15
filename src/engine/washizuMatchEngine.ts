@@ -47,6 +47,7 @@ export interface WashizuPlayerState {
   discards: { tile: TileInstance; isRiichiDeclare?: boolean }[];
   isRiichi: boolean;
   riichiTurn: number | null;
+  deceptiveOrder?: boolean; // CPUが黒牌位置をずらして理牌しているか
 }
 
 export interface WashizuRoundAgariInfo {
@@ -203,9 +204,22 @@ export function setupWashizuRound(params: {
   const doraIndicator = wall[0].typeId;
   let idx = 1;
 
-  const nextPlayers = params.players.map((p): WashizuPlayerState => {
-    const hand = sortTiles(wall.slice(idx, idx + 13));
-    idx += 13;
+  const nextPlayers = params.players.map((p, idx): WashizuPlayerState => {
+    const rawSlice = wall.slice(idx * 13 + 1, (idx + 1) * 13 + 1);
+    let hand = sortTiles(rawSlice);
+    let deceptiveOrder = false;
+
+    // CPUは45%の確率で黒牌の位置をランダムな場所へずらし、理牌位置からの推理を欺く
+    if (!p.isHuman && Math.random() < 0.45) {
+      const blackIdx = hand.findIndex((t) => !t.isGlass);
+      if (blackIdx !== -1 && hand.length > 3) {
+        const [blackTile] = hand.splice(blackIdx, 1);
+        const targetPos = Math.floor(Math.random() * (hand.length + 1));
+        hand.splice(targetPos, 0, blackTile);
+        deceptiveOrder = true;
+      }
+    }
+
     return {
       ...p,
       hand,
@@ -213,6 +227,7 @@ export function setupWashizuRound(params: {
       discards: [],
       isRiichi: false,
       riichiTurn: null,
+      deceptiveOrder,
     };
   }) as unknown as [
     WashizuPlayerState,
@@ -220,6 +235,7 @@ export function setupWashizuRound(params: {
     WashizuPlayerState,
     WashizuPlayerState
   ];
+  idx = 1 + 4 * 13;
 
   const firstTsumo = wall[idx++];
   const deadWallEndIndex = wall.length - 14;
@@ -735,13 +751,54 @@ export function getAvailableCallsForPlayer(
 }
 
 /**
+ * 黒牌位置を保ったまま（または自動理牌なしで）手牌を更新するヘルパー
+ */
+function arrangeHandAfterAction(
+  tiles: TileInstance[],
+  autoSort: boolean,
+  deceptiveOrder?: boolean
+): TileInstance[] {
+  if (!autoSort) return tiles;
+  const sorted = sortTiles(tiles);
+  if (deceptiveOrder) {
+    const blackIdx = sorted.findIndex((t) => !t.isGlass);
+    if (blackIdx !== -1 && sorted.length > 3) {
+      const [blackTile] = sorted.splice(blackIdx, 1);
+      // 決定論的かつ元の牌番号と無関係な位置（例: 中盤付近）へずらす
+      const fakePos = (blackTile.typeId * 5 + sorted.length) % (sorted.length + 1);
+      sorted.splice(fakePos, 0, blackTile);
+    }
+  }
+  return sorted;
+}
+
+/**
+ * 手動理牌（自動理牌OFF時にプレイヤーが自分の手牌を整列する）
+ */
+export function sortPlayerHandManually(
+  state: WashizuMatchState,
+  seat: SeatIndex = 0
+): WashizuMatchState {
+  const nextPlayers = state.players.map((p, idx) =>
+    idx === seat ? { ...p, hand: sortTiles(p.hand) } : p
+  ) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+  return { ...state, players: nextPlayers };
+}
+
+/**
  * ポン・チー・大明槓を実行する
  */
 export function executeCall(
   state: WashizuMatchState,
   callerSeat: SeatIndex,
   callType: MeldType,
-  chiOption?: ChiOption
+  chiOption?: ChiOption,
+  autoSort = true
 ): WashizuMatchState {
   if (!state.lastDiscard) return state;
   const { seat: fromSeat, tile: calledTile } = state.lastDiscard;
@@ -770,7 +827,11 @@ export function executeCall(
   }
 
   const usedSet = new Set(usedHandTiles.map((t) => t.uid));
-  const nextHand = sortTiles(caller.hand.filter((t) => !usedSet.has(t.uid)));
+  const nextHand = arrangeHandAfterAction(
+    caller.hand.filter((t) => !usedSet.has(t.uid)),
+    callerSeat === 0 ? autoSort : true,
+    caller.deceptiveOrder
+  );
   const newMeld: Meld = {
     type: callType,
     tiles: sortTiles([...usedHandTiles, calledTile]),
@@ -1047,7 +1108,8 @@ export function executeWashizuDiscard(
   state: WashizuMatchState,
   seat: SeatIndex,
   discardUid: string,
-  declareRiichi = false
+  declareRiichi = false,
+  options: { autoSort?: boolean; humanNoCall?: boolean } = {}
 ): WashizuMatchState {
   const player = state.players[seat];
   const allTiles = state.currentTsumo
@@ -1056,7 +1118,12 @@ export function executeWashizuDiscard(
   const discarded = allTiles.find((t) => t.uid === discardUid);
   if (!discarded) return state;
 
-  const nextHand = sortTiles(allTiles.filter((t) => t.uid !== discardUid));
+  const shouldAutoSort = seat === 0 ? options.autoSort ?? true : true;
+  const nextHand = arrangeHandAfterAction(
+    allTiles.filter((t) => t.uid !== discardUid),
+    shouldAutoSort,
+    player.deceptiveOrder
+  );
   let nextScore = player.score;
   let nextRiichiSticks = state.riichiSticks;
   let nextIsRiichi = player.isRiichi;
@@ -1132,8 +1199,8 @@ export function executeWashizuDiscard(
     }
   }
 
-  // 2. 人間の鳴き（ポン・チー・カン）チェック
-  if (seat !== 0) {
+  // 2. 人間の鳴き（ポン・チー・カン）チェック（鳴きなしモード時は自動スキップ）
+  if (seat !== 0 && !options.humanNoCall) {
     const humanCalls = getAvailableCallsForPlayer(
       baseAfterDiscard,
       0,
