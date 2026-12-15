@@ -26,6 +26,7 @@ import {
   executeWashizuDiscard,
   getWashizuPlayerWaits,
   getWashizuSeatWindLabel,
+  getTodayDailySeed,
   initWashizuMatch,
   Meld,
   proceedWashizuNextRound,
@@ -241,6 +242,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [autoSort, setAutoSort] = useState(true);
   const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
+  const [customSeedInput, setCustomSeedInput] = useState('');
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
@@ -561,13 +563,17 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     });
   }, [match]);
 
-  const handleRestartMatch = useCallback(() => {
-    setMatch(initWashizuMatch());
+  const handleStartMatch = useCallback((seed?: string) => {
+    setMatch(initWashizuMatch(seed));
     setSelectedUid(null);
     setRiichiArmed(false);
     setChiPickerOpen(false);
     setLastSavedPaifuId(null);
   }, []);
+
+  const handleRestartMatch = useCallback(() => {
+    handleStartMatch(match?.seed);
+  }, [handleStartMatch, match?.seed]);
 
   const handleDiscardTile = (uid: string) => {
     if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== 0) return;
@@ -736,14 +742,49 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={handleRestartMatch}
-                className="w-full sm:w-auto px-10 py-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-md inline-flex items-center justify-center gap-2 transition"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                対局開始
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleStartMatch(undefined)}
+                  className="px-7 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-md inline-flex items-center justify-center gap-2 transition"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  通常対局を開始
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartMatch(getTodayDailySeed())}
+                  className="px-5 py-3 rounded-lg bg-white hover:bg-stone-100 text-[#146c3f] font-black text-sm shadow-md inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  デイリーお題（同配牌）
+                </button>
+              </div>
+            </div>
+
+            {/* 合言葉シード対局（友人と同じ配牌でスコア対決） */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-black/20 border border-emerald-900/50 rounded-lg px-4 py-2.5 text-xs">
+              <span className="text-emerald-100/90 font-bold">
+                合言葉対局（同じ合言葉で同じ配牌・同じ牌山をプレイ）：
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={customSeedInput}
+                  onChange={(e) => setCustomSeedInput(e.target.value)}
+                  maxLength={24}
+                  placeholder="例: room-123"
+                  className="px-2.5 py-1 rounded bg-black/40 border border-emerald-800 text-white text-xs w-36 focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleStartMatch(customSeedInput.trim() || getTodayDailySeed())
+                  }
+                  className="px-3.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                >
+                  合言葉で開始
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -781,6 +822,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
             東{match.kyoku}局 {match.honba}本場
           </span>
+          {match.seed && (
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
+              {match.seed}
+            </span>
+          )}
           <span className="text-stone-600 hidden sm:inline">
             {match.phase === 'player_action'
               ? human.isRiichi

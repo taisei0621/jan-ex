@@ -91,6 +91,32 @@ export interface WashizuMatchState {
     pointDeltas: [number, number, number, number];
   } | null;
   turnCount: number;
+  seed?: string;
+}
+
+/**
+ * 文字列シードから決定論的な乱数生成器 (Mulberry32) を生成
+ */
+function createSeededRng(seedStr: string): () => number {
+  let h = 1779033703 ^ seedStr.length;
+  for (let i = 0; i < seedStr.length; i++) {
+    h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return () => {
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    const t = (h ^= h >>> 16) >>> 0;
+    return t / 4294967296;
+  };
+}
+
+export function getTodayDailySeed(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `daily-${y}-${m}-${d}`;
 }
 
 const WIND_LABELS = ['東', '南', '西', '北'] as const;
@@ -109,10 +135,10 @@ export function getWashizuSeatWindLabel(
   return WIND_LABELS[(seat - dealerSeat + 4) % 4];
 }
 
-function shuffleWall(deck: TileInstance[]): TileInstance[] {
+function shuffleWall(deck: TileInstance[], rng: () => number = Math.random): TileInstance[] {
   const copy = [...deck];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -120,8 +146,9 @@ function shuffleWall(deck: TileInstance[]): TileInstance[] {
 
 /**
  * 透明牌麻雀 4人対局（東風戦 25,000点持ち）を初期化
+ * seed を指定すると全員同じ配牌・同じ牌山（デイリーお題／同条件対戦）になる
  */
-export function initWashizuMatch(): WashizuMatchState {
+export function initWashizuMatch(seed?: string): WashizuMatchState {
   const players: [
     WashizuPlayerState,
     WashizuPlayerState,
@@ -181,6 +208,7 @@ export function initWashizuMatch(): WashizuMatchState {
     riichiSticks: 0,
     dealerSeat: 0,
     players,
+    seed,
   });
 }
 
@@ -199,8 +227,12 @@ export function setupWashizuRound(params: {
     WashizuPlayerState,
     WashizuPlayerState
   ];
+  seed?: string;
 }): WashizuMatchState {
-  const wall = shuffleWall(createWashizuDeck(true));
+  const rng = params.seed
+    ? createSeededRng(`${params.seed}-k${params.kyoku}-h${params.honba}`)
+    : Math.random;
+  const wall = shuffleWall(createWashizuDeck(true), rng);
   const doraIndicator = wall[0].typeId;
   let idx = 1;
 
@@ -210,11 +242,11 @@ export function setupWashizuRound(params: {
     let deceptiveOrder = false;
 
     // CPUは45%の確率で黒牌の位置をランダムな場所へずらし、理牌位置からの推理を欺く
-    if (!p.isHuman && Math.random() < 0.45) {
+    if (!p.isHuman && rng() < 0.45) {
       const blackIdx = hand.findIndex((t) => !t.isGlass);
       if (blackIdx !== -1 && hand.length > 3) {
         const [blackTile] = hand.splice(blackIdx, 1);
-        const targetPos = Math.floor(Math.random() * (hand.length + 1));
+        const targetPos = Math.floor(rng() * (hand.length + 1));
         hand.splice(targetPos, 0, blackTile);
         deceptiveOrder = true;
       }
@@ -258,6 +290,7 @@ export function setupWashizuRound(params: {
     phase: params.dealerSeat === 0 ? 'player_action' : 'cpu_thinking',
     roundResult: null,
     turnCount: 1,
+    seed: params.seed,
   };
 }
 
@@ -1345,5 +1378,6 @@ export function proceedWashizuNextRound(
     riichiSticks: state.riichiSticks,
     dealerSeat: nextDealer,
     players: state.players,
+    seed: state.seed,
   });
 }

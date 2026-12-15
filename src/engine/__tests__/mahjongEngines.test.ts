@@ -347,6 +347,18 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     );
     expect(afterHumanDiscard.players[0].hand[0].typeId).toBe(25);
   });
+
+  it('シード指定時は全員の配牌とツモ順が完全に再現される（デイリー／合言葉対局）', () => {
+    const m1 = initWashizuMatch('daily-2026-12-15');
+    const m2 = initWashizuMatch('daily-2026-12-15');
+    expect(m1.doraIndicator).toBe(m2.doraIndicator);
+    expect(m1.currentTsumo?.typeId).toBe(m2.currentTsumo?.typeId);
+    for (let s = 0; s < 4; s++) {
+      expect(m1.players[s].hand.map((t) => t.uid)).toEqual(
+        m2.players[s].hand.map((t) => t.uid)
+      );
+    }
+  });
 });
 
 describe('プレイヤー戦績集計', () => {
