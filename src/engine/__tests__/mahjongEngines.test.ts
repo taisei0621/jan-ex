@@ -325,8 +325,8 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
       currentTsumo: whiteTile,
       players: match.players.map((p, i) =>
         i === 0
-          ? { ...p, hand: unsorted, melds: [] }
-          : { ...p, hand: junkCpu, melds: [] }
+          ? { ...p, hand: unsorted, melds: [] as typeof p.melds }
+          : { ...p, hand: junkCpu, melds: [] as typeof p.melds }
       ) as typeof match.players,
     };
 

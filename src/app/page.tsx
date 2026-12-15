@@ -48,7 +48,10 @@ export default function Home() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setMode(tab.id)}
+                onClick={() => {
+                  if (tab.id === 'paifu') setSelectedPaifuId(null);
+                  setMode(tab.id);
+                }}
                 className={`px-4 sm:px-6 py-2.5 rounded-lg text-xs sm:text-sm font-bold border flex items-center gap-1.5 transition shadow-sm ${
                   active
                     ? 'bg-[#146c3f] text-white border-[#0f5430]'

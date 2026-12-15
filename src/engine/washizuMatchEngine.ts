@@ -791,6 +791,29 @@ export function sortPlayerHandManually(
 }
 
 /**
+ * 鳴き面子の牌並びを実戦麻雀準拠（上家=左端、対面=中央、下家=右端）に整える
+ * チーは常に上家から鳴くため、鳴いた牌が必ず左端になる
+ */
+function arrangeMeldTiles(
+  usedHandTiles: TileInstance[],
+  calledTile: TileInstance,
+  callType: MeldType,
+  callerSeat: SeatIndex,
+  fromSeat: SeatIndex
+): TileInstance[] {
+  const sortedHand = sortTiles(usedHandTiles);
+  if (callType === 'chi') {
+    return [calledTile, ...sortedHand];
+  }
+  const rel = (fromSeat - callerSeat + 4) % 4;
+  // rel === 3: 上家(左端), rel === 2: 対面(中央), rel === 1: 下家(右端)
+  if (rel === 3) return [calledTile, ...sortedHand];
+  if (rel === 1) return [...sortedHand, calledTile];
+  // 対面：手牌が2枚なら真ん中(index 1)、3枚(大明槓)ならindex 1または2
+  return [sortedHand[0], calledTile, ...sortedHand.slice(1)];
+}
+
+/**
  * ポン・チー・大明槓を実行する
  */
 export function executeCall(
@@ -834,7 +857,7 @@ export function executeCall(
   );
   const newMeld: Meld = {
     type: callType,
-    tiles: sortTiles([...usedHandTiles, calledTile]),
+    tiles: arrangeMeldTiles(usedHandTiles, calledTile, callType, callerSeat, fromSeat),
     calledFromSeat: fromSeat,
     calledTileUid: calledTile.uid,
   };

@@ -87,8 +87,8 @@ const RotatedTile: React.FC<{
   const boxClass =
     tileSize === 'xxs'
       ? isSideways
-        ? 'w-[26px] h-5'
-        : 'w-5 h-[26px]'
+        ? 'w-[34px] h-[23px]'
+        : 'w-[23px] h-[34px]'
       : isSideways
       ? 'w-8 h-6 sm:w-9 sm:h-7'
       : 'w-6 h-8 sm:w-7 sm:h-9';
@@ -883,24 +883,30 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
       {/* === 1画面完結 麻雀卓 (木枠 #6b4423 + ラシャ #146c3f) === */}
       <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
-        {/* 鳴き・立直 通知（absolute配置で0pxレイアウト揺れ） */}
+        {/* 立直・鳴き 通知（卓の中央に表示・absolute配置で0pxレイアウト揺れ） */}
         <div
-          className={`absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none ${
+          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none ${
             callBanner ? 'visible' : 'invisible'
           }`}
         >
           {callBanner && (
             <div
-              className={`px-4 py-1.5 border font-bold text-xs sm:text-sm flex items-center gap-2 whitespace-nowrap ${
+              className={`px-6 py-2.5 rounded-lg border-2 font-black text-base sm:text-lg shadow-2xl flex items-center gap-2.5 whitespace-nowrap ${
                 callBanner.kind === 'riichi'
-                  ? 'bg-[#b32424] border-[#e0b868] text-[#f7f5eb]'
-                  : 'bg-[#14171a] border-[#e0b868] text-[#e0b868]'
+                  ? 'bg-rose-700 border-amber-300 text-white'
+                  : callBanner.kind === 'pon'
+                  ? 'bg-emerald-700 border-emerald-300 text-white'
+                  : callBanner.kind === 'chi'
+                  ? 'bg-sky-700 border-sky-300 text-white'
+                  : 'bg-amber-700 border-amber-300 text-white'
               }`}
             >
               <span>{callBanner.playerName}</span>
-              <span>{callBanner.actionLabel}</span>
+              <span className="text-amber-200">{callBanner.actionLabel}</span>
               {callBanner.tileName && (
-                <span className="text-[#f7f5eb]">[{callBanner.tileName}]</span>
+                <span className="text-sm bg-black/35 px-2 py-0.5 rounded text-white">
+                  {callBanner.tileName}
+                </span>
               )}
             </div>
           )}

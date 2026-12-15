@@ -25,8 +25,8 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
     if (initialSelectedId) {
       const found = loaded.find((r) => r.id === initialSelectedId);
       if (found) setSelected(found);
-    } else if (loaded.length > 0) {
-      setSelected(loaded[0]);
+    } else {
+      setSelected(null);
     }
   }, [initialSelectedId]);
 
