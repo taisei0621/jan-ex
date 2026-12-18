@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#146c3f" />
+  <rect x="86" y="46" width="340" height="420" rx="38" fill="#f7f5eb" stroke="#e0b868" stroke-width="16" />
+  <rect x="106" y="66" width="300" height="380" rx="26" fill="none" stroke="#cbd5e1" stroke-width="4" />
+  <text x="256" y="305" text-anchor="middle" font-family="serif" font-weight="900" font-size="220" fill="#0f5430">透</text>
+  <text x="256" y="405" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="42" fill="#b45309">すけじゃん</text>
+</svg>

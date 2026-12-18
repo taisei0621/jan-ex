@@ -110,8 +110,8 @@ const RotatedTile: React.FC<{
   const boxClass =
     tileSize === 'xxs'
       ? isSideways
-        ? 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px]'
-        : 'w-[16px] h-[23px] sm:w-[23px] sm:h-[34px]'
+        ? 'w-[23px] h-[16px] mobile-land:w-[24px] mobile-land:h-[17px] sm:w-[34px] sm:h-[23px]'
+        : 'w-[16px] h-[23px] mobile-land:w-[17px] mobile-land:h-[24px] sm:w-[23px] sm:h-[34px]'
       : isSideways
       ? 'w-7 h-5 sm:w-9 sm:h-7'
       : 'w-5 h-7 sm:w-7 sm:h-9';
@@ -160,8 +160,8 @@ const RiverGrid: React.FC<{
       <div
         className={`bg-black/20 border border-white/10 flex items-center justify-center text-[9px] sm:text-[10px] text-[#f7f5eb]/35 ${
           isVertical
-            ? 'h-[112px] sm:h-[174px] w-[78px] sm:w-[120px]'
-            : 'h-[78px] sm:h-[118px] w-full'
+            ? 'h-[112px] mobile-land:!h-[106px] sm:h-[174px] w-[78px] mobile-land:!w-[84px] sm:w-[120px]'
+            : 'h-[78px] mobile-land:!h-[68px] sm:h-[118px] w-full'
         }`}
       >
         {label}
@@ -172,7 +172,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] sm:min-h-[174px] w-[78px] sm:w-[120px] flex gap-0.5 overflow-visible ${
+        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] mobile-land:!min-h-[106px] sm:min-h-[174px] w-[78px] mobile-land:!w-[84px] sm:w-[120px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -201,7 +201,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
+      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] mobile-land:!h-[68px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -1401,6 +1401,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
                 透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち対局を制しましょう。
               </p>
+              <p className="text-[11px] text-amber-200/90 sm:hidden">
+                ※ スマホは共有メニューから「ホーム画面に追加」＆横向きにするとURLバーなしの全画面で遊べます
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
@@ -1643,11 +1646,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     <div
       ref={tableWrapperRef}
       className={`h-full flex flex-col bg-[#edf1ee] overflow-hidden ${
-        isFullscreen ? 'fixed inset-0 z-50 p-2' : 'p-2 sm:p-3 gap-2'
+        isFullscreen
+          ? 'fixed inset-0 z-50 p-2 mobile-land:!p-0.5'
+          : 'p-2 sm:p-3 gap-2 mobile-land:!p-0.5 mobile-land:!gap-0.5'
       }`}
     >
-      {/* 上部コントロールバー（スマホ時は自然に折り返し） */}
-      <div className="min-h-9 shrink-0 flex flex-wrap items-center justify-between gap-1.5 bg-white border border-stone-300 rounded-lg px-2 sm:px-3 py-1 shadow-sm text-[11px] sm:text-xs">
+      {/* 上部コントロールバー（スマホ縦は折り返し、横画面は1行スリム化） */}
+      <div className="min-h-9 mobile-land:!min-h-0 shrink-0 flex flex-wrap items-center justify-between gap-1.5 mobile-land:!gap-1 bg-white border border-stone-300 rounded-lg px-2 sm:px-3 py-1 mobile-land:!py-0.5 mobile-land:!px-2 shadow-sm text-[11px] sm:text-xs mobile-land:!text-[10px]">
         <div className="flex items-center gap-2 tabular-nums">
           <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
             {matchLengthLabel} {roundWindLabel}{match.kyoku}局 {match.honba}本場
@@ -1828,7 +1833,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       </div>
 
       {/* === 1画面完結 麻雀卓 (木枠 #6b4423 + ラシャ #146c3f) === */}
-      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
+      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] mobile-land:!border-[3px] border-[#6b4423] rounded-xl p-2 sm:p-3 mobile-land:!p-1 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
         {/* 左上：ドラ表示牌パネル（透明牌/黒牌の区別＋槓ドラ増加を一覧表示） */}
         <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-20 bg-[#14171a]/90 border border-[#e0b868]/60 rounded-lg px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg space-y-1">
           <div className="flex items-center justify-between gap-2">
@@ -1936,8 +1941,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           )}
         </div>
 
-        {/* 1. 対面（上辺） */}
-        <div className="shrink-0 flex flex-col items-center gap-1">
+        {/* 1. 対面（上辺：横画面時は名前と手牌を横並びにして縦幅を節約） */}
+        <div className="shrink-0 flex flex-col mobile-land:!flex-row mobile-land:!justify-center items-center gap-1 mobile-land:!gap-2">
           <div
             className={`flex items-center gap-2 text-[11px] bg-[#14171a] px-2.5 py-0.5 border tabular-nums ${
               toimen.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
@@ -2007,8 +2012,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
 
           {/* 中央：十字の河 ＋ 中央コンパス */}
-          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5">
-            <div className="w-[128px] sm:w-[200px]">
+          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5 mobile-land:!gap-0.5">
+            <div className="w-[128px] mobile-land:!w-[144px] sm:w-[200px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -2026,7 +2031,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
 
               {/* 卓中央コンパス（等幅数字 tabular-nums） */}
-              <div className="w-[96px] sm:w-[158px] h-[112px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
+              <div className="w-[96px] mobile-land:!w-[124px] sm:w-[158px] h-[112px] mobile-land:!h-[106px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
                 <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
                   <span className={match.currentTurnSeat === toimenSeat ? 'text-[#e0b868] font-bold' : ''}>
                     対:{getWashizuSeatWindLabel(toimenSeat, match.dealerSeat)}
@@ -2067,7 +2072,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
             </div>
 
-            <div className="w-[128px] sm:w-[200px]">
+            <div className="w-[128px] mobile-land:!w-[144px] sm:w-[200px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -2264,7 +2269,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         {/* 3. 自分の下部エリア（すべて固定高さで上下ブレを完全防止） */}
         <div className="shrink-0 space-y-0.5 sm:space-y-1">
           {/* 固定高さアクションスロット */}
-          <div className="h-8 sm:h-10 flex items-center justify-between px-1.5 sm:px-2 bg-[#14171a]/85 border border-white/10">
+          <div className="h-8 mobile-land:!h-6 sm:h-10 flex items-center justify-between px-1.5 sm:px-2 bg-[#14171a]/85 border border-white/10">
             <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs tabular-nums overflow-hidden">
               <span className="px-1 sm:px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold shrink-0">
                 {getWashizuSeatWindLabel(mySeat, match.dealerSeat)}家
@@ -2301,8 +2306,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </div>
           </div>
 
-          {/* 自分の手牌 (モバイル14枚完全収容 + PCゆったり表示) */}
-          <div className="min-h-[44px] sm:h-[64px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0">
+          {/* 自分の手牌 (モバイル14枚完全収容 + 横画面拡大 + PCゆったり表示) */}
+          <div className="min-h-[44px] mobile-land:!min-h-[50px] mobile-land:!h-[50px] sm:h-[64px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0 mobile-land:!py-0">
             <div className="flex items-center justify-center gap-px sm:gap-1">
               {human.hand.map((tile) => {
                 const canDrag = !autoSort && !human.isRiichi;

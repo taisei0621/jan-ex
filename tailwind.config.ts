@@ -8,6 +8,9 @@ export default {
   ],
   theme: {
     extend: {
+      screens: {
+        'mobile-land': { raw: '(orientation: landscape) and (max-height: 540px)' },
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
