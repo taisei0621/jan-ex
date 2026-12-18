@@ -234,11 +234,14 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
       expect(p.score).toBe(25000);
     }
     expect(match.currentTsumo).not.toBeNull();
-    expect(match.phase).toBe('player_action');
+    expect(match.phase).toBe(
+      match.players[match.dealerSeat].isHuman ? 'player_action' : 'cpu_thinking'
+    );
+    expect(match.players.every((p) => !p.name.includes('対面'))).toBe(true);
   });
 
   it('打牌とリーチ宣言で供託・持ち点・河が正しく更新される', () => {
-    const match = initWashizuMatch();
+    const match = initWashizuMatch(undefined, { dealerSeat: 0 });
     const discardUid = match.currentTsumo!.uid;
     const after = executeWashizuDiscard(match, 0, discardUid, true);
     expect(after.players[0].isRiichi).toBe(true);
@@ -249,7 +252,7 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
   });
 
   it('流局からの次局進行で東2局へ進む（親ノーテン時）', () => {
-    const match = initWashizuMatch();
+    const match = initWashizuMatch(undefined, { dealerSeat: 0 });
     const fakeRoundEnd = {
       ...match,
       phase: 'round_end' as const,
@@ -581,6 +584,7 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     // 天和
     const tenhouState = {
       ...base,
+      dealerSeat: 0 as const,
       isFirstTurnNoCall: true,
       players: base.players.map((p, idx) =>
         idx === 0

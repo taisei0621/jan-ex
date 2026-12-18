@@ -1566,7 +1566,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                           }`}
                         >
                           <p className="text-[10px] font-bold text-amber-300">
-                            {['東家 (ホスト)', '南家', '西家', '北家'][seatIdx]}
+                            {['席1 (ホスト)', '席2', '席3', '席4'][seatIdx]}
                           </p>
                           <p className="font-bold truncate">
                             {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU（自動補充）'}

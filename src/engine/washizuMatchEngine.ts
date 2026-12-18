@@ -170,14 +170,15 @@ export function initWashizuMatch(
     playerNames?: Partial<Record<SeatIndex, string>>;
     withRiipaiPrep?: boolean;
     matchLength?: MatchLength;
+    dealerSeat?: SeatIndex;
   }
 ): WashizuMatchState {
   const humanSet = new Set<SeatIndex>(options?.humanSeats ?? [0]);
   const defaultCpuNames: Record<SeatIndex, string> = {
-    0: 'CPU 東',
-    1: 'CPU 下家',
-    2: 'CPU 対面',
-    3: 'CPU 上家',
+    0: 'CPU 1',
+    1: 'CPU 2',
+    2: 'CPU 3',
+    3: 'CPU 4',
   };
   const isSingleHuman =
     humanSet.size === 1 && humanSet.has(0) && !options?.playerNames?.[0];
@@ -207,12 +208,16 @@ export function initWashizuMatch(
     WashizuPlayerState
   ];
 
+  const rng = seed ? createSeededRng(`${seed}-dealer`) : Math.random;
+  const initialDealer =
+    options?.dealerSeat ?? ((Math.floor(rng() * 4) % 4) as SeatIndex);
+
   return setupWashizuRound({
     roundWind: 27,
     kyoku: 1,
     honba: 0,
     riichiSticks: 0,
-    dealerSeat: 0,
+    dealerSeat: initialDealer,
     players,
     seed,
     withRiipaiPrep: options?.withRiipaiPrep,
