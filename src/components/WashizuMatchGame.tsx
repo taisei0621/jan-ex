@@ -28,7 +28,6 @@ import {
   finishRiipaiPrep,
   getWashizuPlayerWaits,
   getWashizuSeatWindLabel,
-  getTodayDailySeed,
   initWashizuMatch,
   MatchLength,
   Meld,
@@ -364,7 +363,6 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
   const [matchLength, setMatchLength] = useState<MatchLength>('tonpuu');
-  const [customSeedInput, setCustomSeedInput] = useState('');
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
@@ -1346,40 +1344,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   className="px-7 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-md inline-flex items-center justify-center gap-2 transition"
                 >
                   <Play className="w-5 h-5 fill-current" />
-                  通常対局を開始
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStartMatch(getTodayDailySeed())}
-                  className="px-5 py-3 rounded-lg bg-white hover:bg-stone-100 text-[#146c3f] font-black text-sm shadow-md inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  デイリーお題（同配牌）
-                </button>
-              </div>
-            </div>
-
-            {/* 合言葉シード対局（友人と同じ配牌でスコア対決） */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-black/20 border border-emerald-900/50 rounded-lg px-4 py-2.5 text-xs">
-              <span className="text-emerald-100/90 font-bold">
-                合言葉ソロ（同じ合言葉で同じ配牌・同じ牌山をプレイ）：
-              </span>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={customSeedInput}
-                  onChange={(e) => setCustomSeedInput(e.target.value)}
-                  maxLength={24}
-                  placeholder="例: room-123"
-                  className="px-2.5 py-1 rounded bg-black/40 border border-emerald-800 text-white text-xs w-36 focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleStartMatch(customSeedInput.trim() || getTodayDailySeed())
-                  }
-                  className="px-3.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
-                >
-                  ソロで開始
+                  1人対局を開始
                 </button>
               </div>
             </div>
