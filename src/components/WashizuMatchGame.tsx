@@ -110,8 +110,8 @@ const RotatedTile: React.FC<{
   const boxClass =
     tileSize === 'xxs'
       ? isSideways
-        ? 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px]'
-        : 'w-[16px] h-[23px] sm:w-[23px] sm:h-[34px]'
+        ? 'w-[25px] h-[18px] sm:w-[34px] sm:h-[24px] md:w-[38px] md:h-[28px] lg:w-[44px] lg:h-[32px]'
+        : 'w-[18px] h-[25px] sm:w-[24px] sm:h-[34px] md:w-[28px] md:h-[38px] lg:w-[32px] lg:h-[44px]'
       : isSideways
       ? 'w-7 h-5 sm:w-9 sm:h-7'
       : 'w-5 h-7 sm:w-7 sm:h-9';
@@ -160,8 +160,8 @@ const RiverGrid: React.FC<{
       <div
         className={`bg-black/20 border border-white/10 flex items-center justify-center text-[9px] sm:text-[10px] text-[#f7f5eb]/35 ${
           isVertical
-            ? 'h-[112px] sm:h-[174px] w-[78px] sm:w-[120px]'
-            : 'h-[78px] sm:h-[118px] w-full'
+            ? 'h-[124px] sm:h-[174px] md:h-[196px] lg:h-[224px] w-[84px] sm:w-[120px] md:w-[132px] lg:w-[148px]'
+            : 'h-[84px] sm:h-[118px] md:h-[130px] lg:h-[146px] w-full'
         }`}
       >
         {label}
@@ -172,7 +172,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] sm:min-h-[174px] w-[78px] sm:w-[120px] flex gap-0.5 overflow-visible ${
+        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[124px] sm:min-h-[174px] md:min-h-[196px] lg:min-h-[224px] w-[84px] sm:w-[120px] md:w-[132px] lg:w-[148px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -201,7 +201,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
+      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[84px] sm:h-[118px] md:h-[130px] lg:h-[146px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -237,17 +237,45 @@ const MeldStrip: React.FC<{
   melds: Meld[];
   size?: 'xs' | 'sm';
   seatPosition?: 'bottom' | 'top' | 'left' | 'right';
-}> = ({ melds, size = 'xs', seatPosition = 'bottom' }) => {
+}> = ({ melds, seatPosition = 'bottom' }) => {
   if (melds.length === 0) return null;
   const isTop = seatPosition === 'top';
+  const isLeft = seatPosition === 'left';
+  const isRight = seatPosition === 'right';
+  const isVertical = isLeft || isRight;
+
+  const angle: 0 | 90 | 180 | -90 = isTop
+    ? 180
+    : isLeft
+    ? 90
+    : isRight
+    ? -90
+    : 0;
+
   return (
-    <div className={`flex flex-wrap items-center gap-1 ${isTop ? 'flex-row-reverse' : ''}`}>
+    <div
+      className={`flex flex-wrap items-center gap-1 ${
+        isTop
+          ? 'flex-row-reverse'
+          : isLeft
+          ? 'flex-col'
+          : isRight
+          ? 'flex-col-reverse'
+          : 'flex-row'
+      }`}
+    >
       {melds.map((m, idx) => (
         <div
           key={`${m.calledTileUid}-${idx}`}
           className={`flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5 ${
-            isTop ? 'flex-row-reverse' : ''
-          }`}
+            isTop
+              ? 'flex-row-reverse'
+              : isLeft
+              ? 'flex-col'
+              : isRight
+              ? 'flex-col-reverse'
+              : 'flex-row'
+          } ${isVertical ? 'w-fit' : ''}`}
         >
           {m.tiles.map((t, tIdx) => {
             const tileToRender =
@@ -255,13 +283,13 @@ const MeldStrip: React.FC<{
                 ? { ...t, isBack: true }
                 : t;
             return (
-              <div key={t.uid} className={isTop ? 'rotate-180' : ''}>
-                <MahjongTile
-                  tile={tileToRender}
-                  size={size}
-                  isYoko={m.type !== 'ankan' && t.uid === m.calledTileUid}
-                />
-              </div>
+              <RotatedTile
+                key={t.uid}
+                tile={tileToRender}
+                angle={angle}
+                tileSize="xxs"
+                isRiichiDeclare={m.type !== 'ankan' && t.uid === m.calledTileUid}
+              />
             );
           })}
         </div>
@@ -1996,6 +2024,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             )}
           </div>
           <div className="flex items-center justify-center gap-1 sm:gap-2">
+            <MeldStrip melds={toimen.melds} seatPosition="top" />
             <div className="flex flex-row-reverse justify-center gap-px sm:gap-0.5">
               {toimen.hand.map((t) => (
                 <RotatedTile
@@ -2006,7 +2035,6 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 />
               ))}
             </div>
-            <MeldStrip melds={toimen.melds} size="xs" seatPosition="top" />
           </div>
         </div>
 
@@ -2042,12 +2070,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 />
               ))}
             </div>
-            <MeldStrip melds={kami.melds} size="xs" />
+            <MeldStrip melds={kami.melds} seatPosition="left" />
           </div>
 
           {/* 中央：十字の河 ＋ 中央コンパス */}
-          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5 mobile-land:!gap-0.5">
-            <div className="w-[128px] mobile-land:!w-[144px] sm:w-[200px]">
+          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5">
+            <div className="w-[138px] sm:w-[200px] md:w-[224px] lg:w-[252px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -2065,7 +2093,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
 
               {/* 卓中央コンパス（等幅数字 tabular-nums） */}
-              <div className="w-[96px] mobile-land:!w-[124px] sm:w-[158px] h-[112px] mobile-land:!h-[106px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
+              <div className="w-[96px] sm:w-[158px] md:w-[172px] lg:w-[190px] h-[124px] sm:h-[174px] md:h-[196px] lg:h-[224px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
                 <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
                   <span className={match.currentTurnSeat === toimenSeat ? 'text-[#e0b868] font-bold' : ''}>
                     対:{getWashizuSeatWindLabel(toimenSeat, match.dealerSeat)}
@@ -2106,7 +2134,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
             </div>
 
-            <div className="w-[128px] mobile-land:!w-[144px] sm:w-[200px]">
+            <div className="w-[138px] sm:w-[200px] md:w-[224px] lg:w-[252px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -2136,6 +2164,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 </span>
               )}
             </div>
+            <MeldStrip melds={shimo.melds} seatPosition="right" />
             <div className="flex flex-col-reverse gap-px sm:gap-0.5 items-center">
               {shimo.hand.map((t) => (
                 <RotatedTile
@@ -2146,7 +2175,6 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 />
               ))}
             </div>
-            <MeldStrip melds={shimo.melds} size="xs" />
           </div>
         </div>
 

@@ -28,7 +28,7 @@ interface MahjongTileProps {
 }
 
 const SIZE_CLASSES = {
-  xxs: 'w-[16px] h-[23px] sm:w-[24px] sm:h-[34px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
+  xxs: 'w-[18px] h-[25px] sm:w-[24px] sm:h-[34px] md:w-[28px] md:h-[38px] lg:w-[32px] lg:h-[44px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
   xs: 'w-5 h-7 sm:w-7 sm:h-10 text-[10px] sm:text-xs rounded-[3px] sm:rounded-[4px]',
   sm: 'w-7 h-10 sm:w-9 sm:h-[50px] text-xs sm:text-sm rounded-[4px] sm:rounded-[5px]',
   md: 'w-[42px] h-[58px] sm:w-10 sm:h-[54px] md:w-11 md:h-[60px] lg:w-12 lg:h-[66px] text-sm sm:text-base rounded-md',
@@ -36,7 +36,7 @@ const SIZE_CLASSES = {
 };
 
 const YOKO_SIZE_CLASSES = {
-  xxs: 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
+  xxs: 'w-[25px] h-[18px] sm:w-[34px] sm:h-[24px] md:w-[38px] md:h-[28px] lg:w-[44px] lg:h-[32px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
   xs: 'w-7 h-5 sm:w-10 sm:h-7 text-[10px] sm:text-xs rounded-[3px] sm:rounded-[4px]',
   sm: 'w-10 h-7 sm:w-[50px] sm:h-9 text-xs sm:text-sm rounded-[4px] sm:rounded-[5px]',
   md: 'w-[58px] h-[42px] sm:w-[54px] sm:h-10 md:w-[60px] md:h-11 lg:w-[66px] lg:h-12 text-sm sm:text-base rounded-md',
