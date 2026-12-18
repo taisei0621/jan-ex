@@ -223,25 +223,30 @@ const RiverGrid: React.FC<{
 /**
  * 副露（ポン・チー・カン）表示
  */
-const MeldStrip: React.FC<{ melds: Meld[]; size?: 'xs' | 'sm' }> = ({
-  melds,
-  size = 'xs',
-}) => {
+const MeldStrip: React.FC<{
+  melds: Meld[];
+  size?: 'xs' | 'sm';
+  seatPosition?: 'bottom' | 'top' | 'left' | 'right';
+}> = ({ melds, size = 'xs', seatPosition = 'bottom' }) => {
   if (melds.length === 0) return null;
+  const isTop = seatPosition === 'top';
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className={`flex flex-wrap items-center gap-1 ${isTop ? 'flex-row-reverse' : ''}`}>
       {melds.map((m, idx) => (
         <div
           key={`${m.calledTileUid}-${idx}`}
-          className="flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5"
+          className={`flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5 ${
+            isTop ? 'flex-row-reverse' : ''
+          }`}
         >
           {m.tiles.map((t) => (
-            <MahjongTile
-              key={t.uid}
-              tile={t}
-              size={size}
-              isYoko={t.uid === m.calledTileUid}
-            />
+            <div key={t.uid} className={isTop ? 'rotate-180' : ''}>
+              <MahjongTile
+                tile={t}
+                size={size}
+                isYoko={t.uid === m.calledTileUid}
+              />
+            </div>
           ))}
         </div>
       ))}
@@ -1748,7 +1753,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 />
               ))}
             </div>
-            <MeldStrip melds={toimen.melds} size="xs" />
+            <MeldStrip melds={toimen.melds} size="xs" seatPosition="top" />
           </div>
         </div>
 
