@@ -25,6 +25,7 @@ import {
   evaluateWashizuWin,
   executeCall,
   executeWashizuDiscard,
+  finishRiipaiPrep,
   getWashizuPlayerWaits,
   getWashizuSeatWindLabel,
   getTodayDailySeed,
@@ -363,6 +364,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [onlineRoom, setOnlineRoom] = useState<OnlineRoomConnection | null>(null);
   const [onlineStatus, setOnlineStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
   const [participants, setParticipants] = useState<RoomParticipant[]>([]);
+  const [riipaiSecondsLeft, setRiipaiSecondsLeft] = useState(5);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState(20);
+  const [lobbyVote, setLobbyVote] = useState<{
+    requesterSeat: SeatIndex;
+    requesterName: string;
+    agreedSeats: SeatIndex[];
+  } | null>(null);
+  const [lobbyVoteNotice, setLobbyVoteNotice] = useState<string | null>(null);
   const [callBanner, setCallBanner] = useState<{
     playerName: string;
     actionLabel: string;
@@ -377,6 +386,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const currentRoundStepsRef = useRef<PaifuStep[]>([]);
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
   const onlineRoomRef = useRef<OnlineRoomConnection | null>(null);
+  const matchRef = useRef<WashizuMatchState | null>(null);
+  useEffect(() => {
+    matchRef.current = match;
+  }, [match]);
 
   const mySeat: SeatIndex = useMemo(() => {
     if (!onlineRoom) return 0;
@@ -693,6 +706,115 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     dispatchPlayerAction({ kind: 'skip_call', noCall: true });
   }, [match, mySeat, noCall, dispatchPlayerAction]);
 
+  // 局開始時の理牌タイム（5秒）
+  useEffect(() => {
+    if (!match || match.phase !== 'riipai_prep') return;
+    setRiipaiSecondsLeft(5);
+
+    const interval = setInterval(() => {
+      setRiipaiSecondsLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+
+    let finishTimer: ReturnType<typeof setTimeout> | null = null;
+    if (!onlineRoom || isOnlineHost) {
+      finishTimer = setTimeout(() => {
+        setMatch((prev) => (prev ? finishRiipaiPrep(prev) : prev));
+      }, 5000);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (finishTimer) clearTimeout(finishTimer);
+    };
+  }, [match?.phase, match?.kyoku, match?.honba, onlineRoom, isOnlineHost]);
+
+  // 合言葉対人戦の毎番持ち時間（20秒カウントダウン＋時間切れ自動処理）
+  const turnKey = match
+    ? `${match.kyoku}-${match.honba}-${match.turnCount}-${match.phase}-${match.currentTurnSeat}-${match.callPromptSeat ?? 0}`
+    : '';
+
+  useEffect(() => {
+    if (
+      !onlineRoom ||
+      !match ||
+      (match.phase !== 'player_action' && match.phase !== 'call_prompt')
+    ) {
+      return;
+    }
+
+    setTurnSecondsLeft(20);
+    const interval = setInterval(() => {
+      setTurnSecondsLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+
+    const isMyTurn = match.phase === 'player_action' && match.currentTurnSeat === mySeat;
+    const isMyCall =
+      match.phase === 'call_prompt' && (match.callPromptSeat ?? 0) === mySeat;
+
+    let myTimeout: ReturnType<typeof setTimeout> | null = null;
+    if (isMyTurn) {
+      myTimeout = setTimeout(() => {
+        const me = match.players[mySeat];
+        const fallbackUid =
+          match.currentTsumo?.uid ?? me.hand[me.hand.length - 1]?.uid;
+        if (fallbackUid) {
+          dispatchPlayerAction({
+            kind: 'discard',
+            discardUid: fallbackUid,
+            declareRiichi: false,
+            autoSort,
+            noCall,
+          });
+          setSelectedUid(null);
+          setRiichiArmed(false);
+        }
+      }, 20000);
+    } else if (isMyCall) {
+      myTimeout = setTimeout(() => {
+        setChiPickerOpen(false);
+        dispatchPlayerAction({ kind: 'skip_call', noCall });
+      }, 20000);
+    }
+
+    // ホスト側フェイルセーフ（他プレイヤーが22秒応答なしの場合に自動進行）
+    let hostFailsafe: ReturnType<typeof setTimeout> | null = null;
+    if (isOnlineHost && !isMyTurn && !isMyCall) {
+      hostFailsafe = setTimeout(() => {
+        setMatch((prev) => {
+          if (!prev) return prev;
+          if (prev.phase === 'player_action' && prev.currentTurnSeat !== mySeat) {
+            const p = prev.players[prev.currentTurnSeat];
+            const uid = prev.currentTsumo?.uid ?? p.hand[p.hand.length - 1]?.uid;
+            if (!uid) return prev;
+            return executeWashizuDiscard(prev, prev.currentTurnSeat, uid, false, {
+              autoSort: true,
+            });
+          }
+          if (
+            prev.phase === 'call_prompt' &&
+            (prev.callPromptSeat ?? 0) !== mySeat
+          ) {
+            return skipHumanCall(prev);
+          }
+          return prev;
+        });
+      }, 22000);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (myTimeout) clearTimeout(myTimeout);
+      if (hostFailsafe) clearTimeout(hostFailsafe);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnKey, onlineRoom, isOnlineHost, mySeat]);
+
+  useEffect(() => {
+    if (!lobbyVoteNotice) return;
+    const t = setTimeout(() => setLobbyVoteNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [lobbyVoteNotice]);
+
   // 待ち牌プレビュー
   const waitPreview: { label: string; waits: TileTypeId[] } = useMemo(() => {
     if (!match) return { label: '待ち', waits: [] };
@@ -745,6 +867,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     if (!pass) return;
     onlineRoomRef.current?.leave();
     setMatch(null);
+    setLobbyVote(null);
     setParticipants([]);
     const conn = connectOnlineRoom({
       passphrase: pass,
@@ -762,6 +885,43 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               prev ? applyOnlinePlayerAction(prev, ev.seat, ev.action) : prev
             );
           }
+        } else if (ev.type === 'lobby_vote_request') {
+          setLobbyVote({
+            requesterSeat: ev.requesterSeat,
+            requesterName: ev.requesterName,
+            agreedSeats: [ev.requesterSeat],
+          });
+        } else if (ev.type === 'lobby_vote_reply') {
+          if (!ev.agree) {
+            setLobbyVote(null);
+            const playerName =
+              matchRef.current?.players[ev.seat]?.name ?? `席${ev.seat + 1}`;
+            setLobbyVoteNotice(`${playerName}さんが反対したため対局を続行します`);
+            return;
+          }
+          setLobbyVote((prev) => {
+            if (!prev) return null;
+            const nextAgreed = prev.agreedSeats.includes(ev.seat)
+              ? prev.agreedSeats
+              : [...prev.agreedSeats, ev.seat];
+            const totalHumans =
+              matchRef.current?.players.filter((p) => p.isHuman).length ?? 1;
+            if (nextAgreed.length >= totalHumans) {
+              onlineRoomRef.current?.sendEvent({
+                type: 'lobby_return_agreed',
+                senderId: onlineRoomRef.current.clientId,
+              });
+              setMatch(null);
+              return null;
+            }
+            return { ...prev, agreedSeats: nextAgreed };
+          });
+        } else if (ev.type === 'lobby_return_agreed') {
+          setLobbyVote(null);
+          setMatch(null);
+        } else if (ev.type === 'lobby_vote_cancelled') {
+          setLobbyVote(null);
+          setLobbyVoteNotice(`${ev.cancellerName}さんが反対したため対局を続行します`);
         }
       },
     });
@@ -773,6 +933,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     setOnlineRoom(null);
     setParticipants([]);
     setOnlineStatus('idle');
+    setLobbyVote(null);
     setMatch(null);
   }, []);
 
@@ -785,13 +946,83 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       humanSeats.push(s);
       playerNames[s] = p.name;
     });
-    const initial = initWashizuMatch(undefined, { humanSeats, playerNames });
+    const initial = initWashizuMatch(undefined, {
+      humanSeats,
+      playerNames,
+      withRiipaiPrep: true,
+    });
     setMatch(initial);
+    setLobbyVote(null);
     setSelectedUid(null);
     setRiichiArmed(false);
     setChiPickerOpen(false);
     setLastSavedPaifuId(null);
   }, [onlineRoom, isOnlineHost, participants]);
+
+  const handleRequestLobbyReturn = useCallback(() => {
+    if (!match) return;
+    if (!onlineRoom || match.phase === 'match_end') {
+      setLobbyVote(null);
+      setMatch(null);
+      return;
+    }
+    const humanCount = match.players.filter((p) => p.isHuman).length;
+    if (humanCount <= 1) {
+      setLobbyVote(null);
+      setMatch(null);
+      return;
+    }
+    const myName = match.players[mySeat].name;
+    setLobbyVote({
+      requesterSeat: mySeat,
+      requesterName: myName,
+      agreedSeats: [mySeat],
+    });
+    onlineRoom.sendEvent({
+      type: 'lobby_vote_request',
+      requesterSeat: mySeat,
+      requesterName: myName,
+      senderId: onlineRoom.clientId,
+    });
+  }, [match, onlineRoom, mySeat]);
+
+  const handleReplyLobbyVote = useCallback(
+    (agree: boolean) => {
+      if (!onlineRoom || !match || !lobbyVote) return;
+      if (!agree) {
+        const myName = match.players[mySeat].name;
+        onlineRoom.sendEvent({
+          type: 'lobby_vote_cancelled',
+          cancellerName: myName,
+          senderId: onlineRoom.clientId,
+        });
+        setLobbyVote(null);
+        setLobbyVoteNotice('ロビーへ戻る提案を却下しました');
+        return;
+      }
+      const nextAgreed = lobbyVote.agreedSeats.includes(mySeat)
+        ? lobbyVote.agreedSeats
+        : [...lobbyVote.agreedSeats, mySeat];
+      const totalHumans = match.players.filter((p) => p.isHuman).length;
+      if (nextAgreed.length >= totalHumans) {
+        onlineRoom.sendEvent({
+          type: 'lobby_return_agreed',
+          senderId: onlineRoom.clientId,
+        });
+        setLobbyVote(null);
+        setMatch(null);
+      } else {
+        setLobbyVote({ ...lobbyVote, agreedSeats: nextAgreed });
+        onlineRoom.sendEvent({
+          type: 'lobby_vote_reply',
+          seat: mySeat,
+          agree: true,
+          senderId: onlineRoom.clientId,
+        });
+      }
+    },
+    [onlineRoom, match, lobbyVote, mySeat]
+  );
 
   const handleStartMatch = useCallback((seed?: string) => {
     if (onlineRoomRef.current) {
@@ -1260,7 +1491,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </span>
           )}
           <span className="text-stone-600 hidden sm:inline">
-            {match.phase === 'player_action'
+            {match.phase === 'riipai_prep'
+              ? `理牌タイム（残り ${riipaiSecondsLeft}秒）`
+              : match.phase === 'player_action'
               ? match.currentTurnSeat === mySeat
                 ? human.isRiichi
                   ? '立直中（自動ツモ切り）'
@@ -1276,6 +1509,18 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 : `${match.players[match.callPromptSeat ?? 0].name} 確認中`
               : '局終了'}
           </span>
+          {onlineRoom &&
+            (match.phase === 'player_action' || match.phase === 'call_prompt') && (
+              <span
+                className={`px-2 py-0.5 rounded font-black text-[11px] border ${
+                  turnSecondsLeft <= 5
+                    ? 'bg-rose-600 text-white border-rose-700 animate-pulse'
+                    : 'bg-stone-900 text-amber-300 border-stone-700'
+                }`}
+              >
+                持時間 {turnSecondsLeft}秒
+              </span>
+            )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1368,25 +1613,81 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               </>
             )}
           </button>
+          {!onlineRoom && (
+            <button
+              type="button"
+              onClick={handleRestartMatch}
+              className="px-2.5 py-1 rounded bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> やり直す
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleRestartMatch}
-            className="px-2.5 py-1 rounded bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center gap-1"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> やり直す
-          </button>
-          <button
-            type="button"
-            onClick={() => setMatch(null)}
+            onClick={handleRequestLobbyReturn}
             className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold"
           >
-            ロビーへ
+            {onlineRoom && match.phase !== 'match_end'
+              ? lobbyVote
+                ? '同意待ち中...'
+                : 'ロビーへ(同意)'
+              : 'ロビーへ'}
           </button>
         </div>
       </div>
 
       {/* === 1画面完結 麻雀卓 (木枠 #6b4423 + ラシャ #146c3f) === */}
       <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
+        {/* 理牌タイムオーバーレイ */}
+        {match.phase === 'riipai_prep' && (
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none bg-slate-950/90 border-2 border-amber-400 rounded-xl px-6 py-3 shadow-2xl text-center space-y-1">
+            <p className="text-base sm:text-xl font-black text-amber-300 tabular-nums">
+              理牌タイム　開始まで {riipaiSecondsLeft}秒
+            </p>
+            <p className="text-[11px] sm:text-xs text-stone-200">
+              自動理牌OFFの場合はこの間に手牌を並び替えできます
+            </p>
+          </div>
+        )}
+
+        {/* ロビー帰還 同意投票バナー */}
+        {lobbyVote && (
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-40 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-center gap-3 max-w-[94%]">
+            <span className="text-xs sm:text-sm font-bold text-white">
+              {lobbyVote.requesterName}さんが「ロビーへ戻る」を提案中（同意{' '}
+              {lobbyVote.agreedSeats.length}/
+              {match.players.filter((p) => p.isHuman).length}人）
+            </span>
+            {!lobbyVote.agreedSeats.includes(mySeat) ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleReplyLobbyVote(true)}
+                  className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs"
+                >
+                  賛成して戻る
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleReplyLobbyVote(false)}
+                  className="px-4 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-black text-xs"
+                >
+                  反対（続行）
+                </button>
+              </div>
+            ) : (
+              <span className="text-xs text-amber-300 font-bold">
+                他プレイヤーの回答待ち…
+              </span>
+            )}
+          </div>
+        )}
+
+        {lobbyVoteNotice && (
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-40 bg-stone-900/95 border border-stone-500 rounded-lg px-4 py-2 text-xs font-bold text-white shadow-lg">
+            {lobbyVoteNotice}
+          </div>
+        )}
         {/* 立直・鳴き 通知（卓の中央に表示・absolute配置で0pxレイアウト揺れ） */}
         <div
           className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none ${
@@ -1987,18 +2288,20 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setMatch(null)}
+                  onClick={handleRequestLobbyReturn}
                   className="px-4 py-2 bg-[#22252b] hover:bg-[#2c3038] border border-[#3e434e] text-[#f7f5eb] font-bold text-xs"
                 >
                   ロビーへ
                 </button>
-                <button
-                  type="button"
-                  onClick={handleRestartMatch}
-                  className="px-5 py-2 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs"
-                >
-                  もう一戦打つ
-                </button>
+                {!onlineRoom && (
+                  <button
+                    type="button"
+                    onClick={handleRestartMatch}
+                    className="px-5 py-2 bg-[#e0b868] hover:bg-[#ebc77e] text-[#1a1c20] font-bold text-xs"
+                  >
+                    もう一戦打つ
+                  </button>
+                )}
               </div>
             </div>
           </div>

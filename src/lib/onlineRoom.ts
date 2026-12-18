@@ -33,7 +33,21 @@ export type RoomEvent =
       senderId: string;
       seat: SeatIndex;
       action: OnlinePlayerAction;
-    };
+    }
+  | {
+      type: 'lobby_vote_request';
+      requesterSeat: SeatIndex;
+      requesterName: string;
+      senderId: string;
+    }
+  | {
+      type: 'lobby_vote_reply';
+      seat: SeatIndex;
+      agree: boolean;
+      senderId: string;
+    }
+  | { type: 'lobby_return_agreed'; senderId: string }
+  | { type: 'lobby_vote_cancelled'; cancellerName: string; senderId: string };
 
 export interface OnlineRoomConnection {
   mode: 'supabase' | 'local';

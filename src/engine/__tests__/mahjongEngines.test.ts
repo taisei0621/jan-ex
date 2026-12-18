@@ -27,6 +27,7 @@ import {
   evaluateWashizuWin,
   executeCall,
   executeWashizuDiscard,
+  finishRiipaiPrep,
   getAvailableCallsForPlayer,
   initWashizuMatch,
   proceedWashizuNextRound,
@@ -452,6 +453,15 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     const afterSkip = skipHumanCall(afterDiscard);
     expect(afterSkip.phase).toBe('player_action');
     expect(afterSkip.currentTurnSeat).toBe(1);
+
+    // 理牌タイム付き初期化 → finishRiipaiPrep で開始フェーズへ遷移する
+    const prepMatch = initWashizuMatch('prep-test', {
+      humanSeats: [0, 1],
+      withRiipaiPrep: true,
+    });
+    expect(prepMatch.phase).toBe('riipai_prep');
+    const started = finishRiipaiPrep(prepMatch);
+    expect(started.phase).toBe('player_action');
   });
 });
 

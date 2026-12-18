@@ -81,11 +81,13 @@ export interface WashizuMatchState {
   callPromptSeat?: SeatIndex | null;
   pendingCallSeats?: SeatIndex[];
   phase:
+    | 'riipai_prep'
     | 'player_action'
     | 'cpu_thinking'
     | 'call_prompt'
     | 'round_end'
     | 'match_end';
+  withRiipaiPrep?: boolean;
   roundResult: {
     type: 'agari' | 'ryuukyoku';
     agari?: WashizuRoundAgariInfo;
@@ -155,6 +157,7 @@ export function initWashizuMatch(
   options?: {
     humanSeats?: SeatIndex[];
     playerNames?: Partial<Record<SeatIndex, string>>;
+    withRiipaiPrep?: boolean;
   }
 ): WashizuMatchState {
   const humanSet = new Set<SeatIndex>(options?.humanSeats ?? [0]);
@@ -200,6 +203,7 @@ export function initWashizuMatch(
     dealerSeat: 0,
     players,
     seed,
+    withRiipaiPrep: options?.withRiipaiPrep,
   });
 }
 
@@ -219,6 +223,7 @@ export function setupWashizuRound(params: {
     WashizuPlayerState
   ];
   seed?: string;
+  withRiipaiPrep?: boolean;
 }): WashizuMatchState {
   const rng = params.seed
     ? createSeededRng(`${params.seed}-k${params.kyoku}-h${params.honba}`)
@@ -280,7 +285,12 @@ export function setupWashizuRound(params: {
     humanCalls: null,
     callPromptSeat: null,
     pendingCallSeats: [],
-    phase: nextPlayers[params.dealerSeat].isHuman ? 'player_action' : 'cpu_thinking',
+    phase: params.withRiipaiPrep
+      ? 'riipai_prep'
+      : nextPlayers[params.dealerSeat].isHuman
+      ? 'player_action'
+      : 'cpu_thinking',
+    withRiipaiPrep: params.withRiipaiPrep,
     roundResult: null,
     turnCount: 1,
     seed: params.seed,
@@ -1803,6 +1813,14 @@ export function advanceWashizuDraw(
   };
 }
 
+export function finishRiipaiPrep(state: WashizuMatchState): WashizuMatchState {
+  if (state.phase !== 'riipai_prep') return state;
+  return {
+    ...state,
+    phase: state.players[state.dealerSeat].isHuman ? 'player_action' : 'cpu_thinking',
+  };
+}
+
 export function proceedWashizuNextRound(
   state: WashizuMatchState
 ): WashizuMatchState {
@@ -1842,5 +1860,6 @@ export function proceedWashizuNextRound(
     dealerSeat: nextDealer,
     players: state.players,
     seed: state.seed,
+    withRiipaiPrep: state.withRiipaiPrep,
   });
 }
