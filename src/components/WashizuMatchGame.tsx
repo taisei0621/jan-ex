@@ -1384,18 +1384,18 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     dispatchPlayerAction({ kind: 'next_round' });
   };
 
-  // === ロビー画面（対局開始前：硬派な和紙・象牙色ベース、角丸・影なしの日本麻雀ロビー） ===
+  // === ロビー画面（対局開始前：戦績・牌譜・コントロールバーと統一されたシンプル白＋深緑テイスト） ===
   if (!match) {
     return (
-      <div className="h-full overflow-y-auto p-2 sm:p-5 bg-[#e6e1d3] text-zinc-900">
-        <div className="w-full max-w-5xl mx-auto bg-[#f7f5eb] border-2 border-[#7a6338] p-4 sm:p-6 space-y-5">
+      <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee] text-slate-800">
+        <div className="w-full max-w-5xl mx-auto bg-white border border-stone-300 rounded-lg p-4 sm:p-6 shadow-sm space-y-5">
           {/* 上部メニューバー */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#d4ccb8]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200">
             {onBackToTitle ? (
               <button
                 type="button"
                 onClick={onBackToTitle}
-                className="px-3 py-1.5 bg-[#ebe5d5] hover:bg-[#dfd7c3] border border-[#9c8c6c] text-xs font-bold text-zinc-800"
+                className="px-3 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-xs font-bold text-stone-700 transition"
               >
                 ← タイトルへ
               </button>
@@ -1408,44 +1408,44 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPaifu()}
-                  className="px-3.5 py-1.5 bg-[#ebe5d5] hover:bg-[#dfd7c3] border border-[#9c8c6c] text-zinc-900 text-xs font-bold flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <History className="w-3.5 h-3.5 text-[#14532d]" /> 牌譜再生
+                  <History className="w-3.5 h-3.5 text-[#146c3f]" /> 牌譜再生
                 </button>
               )}
               {onOpenStats && (
                 <button
                   type="button"
                   onClick={onOpenStats}
-                  className="px-3.5 py-1.5 bg-[#ebe5d5] hover:bg-[#dfd7c3] border border-[#9c8c6c] text-zinc-900 text-xs font-bold flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-[#14532d]" /> 戦績・データ
+                  <BarChart3 className="w-3.5 h-3.5 text-[#146c3f]" /> 戦績・データ
                 </button>
               )}
             </div>
           </div>
 
           {/* タイトル */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#d4ccb8] pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-stone-200 pb-3">
             <div>
-              <p className="text-[11px] tracking-[0.3em] text-[#856424] font-bold">
+              <p className="text-[11px] tracking-[0.25em] text-[#146c3f] font-bold">
                 すけじゃん
               </p>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-wider text-zinc-900">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 透雀　対局ロビー
               </h2>
             </div>
-            <p className="text-xs text-zinc-600">
+            <p className="text-xs text-stone-500">
               25,000点持ち・1翻縛り・赤ドラあり・食いタンあり
             </p>
           </div>
 
-          {/* 対局規定（表・箇条書きスタイル） */}
-          <div className="bg-[#efeadc] border border-[#c8bea6] p-3.5 text-xs space-y-2">
-            <p className="font-bold text-[#14532d] border-b border-[#d4ccb8] pb-1">
+          {/* 対局規定 */}
+          <div className="bg-stone-50 border border-stone-200 rounded-lg p-3.5 text-xs space-y-2">
+            <p className="font-bold text-slate-900 border-b border-stone-200 pb-1">
               対局規定
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-zinc-700">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-stone-600">
               <p>・全136枚のうち各牌種3枚が透明牌、1枚だけが非公開の黒牌</p>
               <p>・CPUは黒牌を他牌の中に紛れ込ませるブラフ理牌を行います</p>
               <p>・ポン・チー・暗槓/加槓/大明槓（槓ドラ増加）・各種役満に対応</p>
@@ -1456,20 +1456,20 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           {/* メイン2カラム：1人対局 ／ 合言葉オンライン対戦 */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
             {/* 左：1人対局 */}
-            <div className="bg-white border border-[#b5aa92] p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div className="bg-stone-50 border border-stone-200 rounded-lg p-4 sm:p-5 flex flex-col justify-between gap-4">
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
-                  <h3 className="text-base font-black text-zinc-900">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
                     1人対局（対CPU）
                   </h3>
-                  <div className="flex border border-stone-400">
+                  <div className="flex rounded overflow-hidden border border-stone-300">
                     <button
                       type="button"
                       onClick={() => setMatchLength('tonpuu')}
-                      className={`px-3 py-1 text-xs font-bold ${
+                      className={`px-3 py-1 text-xs font-bold transition ${
                         matchLength === 'tonpuu'
-                          ? 'bg-[#14532d] text-white'
-                          : 'bg-stone-100 text-zinc-700 hover:bg-stone-200'
+                          ? 'bg-[#146c3f] text-white'
+                          : 'bg-white text-stone-700 hover:bg-stone-100'
                       }`}
                     >
                       東風戦
@@ -1477,10 +1477,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                     <button
                       type="button"
                       onClick={() => setMatchLength('hanchan')}
-                      className={`px-3 py-1 text-xs font-bold border-l border-stone-400 ${
+                      className={`px-3 py-1 text-xs font-bold border-l border-stone-300 transition ${
                         matchLength === 'hanchan'
-                          ? 'bg-[#14532d] text-white'
-                          : 'bg-stone-100 text-zinc-700 hover:bg-stone-200'
+                          ? 'bg-[#146c3f] text-white'
+                          : 'bg-white text-stone-700 hover:bg-stone-100'
                       }`}
                     >
                       東南戦
@@ -1488,29 +1488,29 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-800">
-                  <label className="flex items-center gap-1.5 cursor-pointer bg-[#f7f5eb] px-2.5 py-1.5 border border-stone-300 font-medium">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-stone-700">
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded border border-stone-300 font-medium">
                     <input
                       type="checkbox"
                       checked={autoSort}
                       onChange={(e) => setAutoSort(e.target.checked)}
-                      className="accent-[#14532d]"
+                      className="accent-[#146c3f]"
                     />
                     自動理牌
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer bg-[#f7f5eb] px-2.5 py-1.5 border border-stone-300 font-medium">
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded border border-stone-300 font-medium">
                     <input
                       type="checkbox"
                       checked={noCall}
                       onChange={(e) => setNoCall(e.target.checked)}
-                      className="accent-[#14532d]"
+                      className="accent-[#146c3f]"
                     />
                     鳴きなし
                   </label>
                   <button
                     type="button"
                     onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
-                    className="px-2.5 py-1.5 bg-[#f7f5eb] hover:bg-[#ebe5d5] border border-stone-300 text-xs font-bold text-zinc-800"
+                    className="px-2.5 py-1.5 rounded bg-white hover:bg-stone-100 border border-stone-300 text-xs font-bold text-stone-700"
                   >
                     打牌速度: {cpuDelayMs === 1100 ? '通常' : '高速'}
                   </button>
@@ -1520,7 +1520,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               <button
                 type="button"
                 onClick={() => handleStartMatch(undefined)}
-                className="w-full py-3 bg-[#14532d] hover:bg-[#0f3f22] border border-[#0a2e18] text-[#f7f5eb] font-black text-base inline-flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-lg bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition"
               >
                 <Play className="w-4 h-4 fill-current" />
                 対局を開始する
@@ -1528,22 +1528,22 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </div>
 
             {/* 右：合言葉オンライン対戦 */}
-            <div className="bg-white border-2 border-[#9c7a3c] p-4 sm:p-5 flex flex-col justify-between gap-4 text-xs">
+            <div className="bg-stone-50 border border-stone-200 rounded-lg p-4 sm:p-5 flex flex-col justify-between gap-4 text-xs">
               <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
                 <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-[#856424]" />
-                  <h3 className="text-base font-black text-zinc-900">
+                  <Users className="w-4 h-4 text-[#146c3f]" />
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
                     合言葉オンライン対戦
                   </h3>
                 </div>
-                <span className="text-[11px] font-bold text-[#856424]">
+                <span className="text-[11px] font-bold text-stone-500">
                   不足分はCPU補充
                 </span>
               </div>
 
               {!onlineRoom ? (
                 <div className="space-y-3 flex-1 flex flex-col justify-between">
-                  <p className="text-[11px] text-zinc-600">
+                  <p className="text-[11px] text-stone-600">
                     同じ合言葉を入力した友人同士でマッチングします（1〜4人、空席はCPUが埋まります）。
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1553,7 +1553,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onChange={(e) => setOnlineNickname(e.target.value)}
                       maxLength={12}
                       placeholder="名前"
-                      className="px-3 py-2 bg-[#f7f5eb] border border-stone-400 text-zinc-900 text-sm focus:outline-none focus:border-[#14532d]"
+                      className="px-3 py-2 rounded bg-white border border-stone-300 text-slate-900 text-sm focus:outline-none focus:border-[#146c3f]"
                     />
                     <input
                       type="text"
@@ -1561,14 +1561,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onChange={(e) => setOnlinePassphrase(e.target.value)}
                       maxLength={24}
                       placeholder="合言葉（例: room-1）"
-                      className="px-3 py-2 bg-[#f7f5eb] border border-stone-400 text-zinc-900 text-sm focus:outline-none focus:border-[#14532d]"
+                      className="px-3 py-2 rounded bg-white border border-stone-300 text-slate-900 text-sm focus:outline-none focus:border-[#146c3f]"
                     />
                   </div>
                   <button
                     type="button"
                     disabled={!onlinePassphrase.trim()}
                     onClick={handleJoinOnlineRoom}
-                    className="w-full py-3 bg-[#9c7a3c] hover:bg-[#82642f] disabled:opacity-40 border border-[#6e5325] text-white font-black text-base"
+                    className="w-full py-3 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-white font-bold text-sm sm:text-base shadow-sm transition"
                   >
                     合言葉ルームへ入室
                   </button>
@@ -1577,10 +1577,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <div className="space-y-3 flex-1 flex flex-col justify-between">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 bg-[#14532d] text-[#f7f5eb] font-black">
+                      <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
                         {onlineRoom.roomKey}
                       </span>
-                      <span className="text-[11px] font-bold text-[#14532d]">
+                      <span className="text-[11px] font-bold text-[#146c3f]">
                         {onlineRoom.mode === 'supabase'
                           ? 'オンライン同期中'
                           : (() => {
@@ -1588,14 +1588,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                               return `ローカル同期 (URL:${d.hasUrl ? '○' : '×'} KEY:${d.hasKey ? '○' : '×'})`;
                             })()}
                       </span>
-                      <span className="text-[11px] text-zinc-500">
+                      <span className="text-[11px] text-stone-500">
                         ({onlineStatus === 'connected' ? '接続済' : '接続中'})
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleLeaveOnlineRoom}
-                      className="px-3 py-1 bg-stone-200 hover:bg-stone-300 border border-stone-400 text-zinc-800 font-bold"
+                      className="px-3 py-1 rounded bg-stone-200 hover:bg-stone-300 border border-stone-300 text-stone-800 font-bold"
                     >
                       退室
                     </button>
@@ -1608,15 +1608,15 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       return (
                         <div
                           key={seatIdx}
-                          className={`p-2 border ${
+                          className={`p-2 rounded border ${
                             p
                               ? isMe
-                                ? 'bg-[#ebe5d5] border-[#14532d] text-zinc-900'
-                                : 'bg-[#f7f5eb] border-stone-400 text-zinc-900'
-                              : 'bg-stone-100 border-stone-300 text-zinc-500'
+                                ? 'bg-emerald-50 border-[#146c3f] text-slate-900'
+                                : 'bg-white border-stone-300 text-slate-900'
+                              : 'bg-stone-100 border-stone-200 text-stone-500'
                           }`}
                         >
-                          <p className="text-[10px] font-bold text-[#856424]">
+                          <p className="text-[10px] font-bold text-[#146c3f]">
                             {['席1 (ホスト)', '席2', '席3', '席4'][seatIdx]}
                           </p>
                           <p className="font-bold truncate">
@@ -1628,7 +1628,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-zinc-600 font-medium">
+                    <span className="text-[11px] text-stone-600 font-medium">
                       人間 {participants.length}人 / CPU {4 - participants.length}体
                     </span>
                     {isOnlineHost ? (
@@ -1640,20 +1640,20 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                               m === 'tonpuu' ? 'hanchan' : 'tonpuu'
                             )
                           }
-                          className="px-3 py-2 bg-[#f7f5eb] hover:bg-[#ebe5d5] border border-stone-400 text-zinc-900 font-bold text-xs"
+                          className="px-3 py-2 rounded bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs"
                         >
                           {matchLength === 'tonpuu' ? '東風戦' : '東南戦'}
                         </button>
                         <button
                           type="button"
                           onClick={handleStartOnlineMatch}
-                          className="px-5 py-2 bg-[#14532d] hover:bg-[#0f3f22] text-white font-black text-xs sm:text-sm"
+                          className="px-5 py-2 rounded-lg bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold text-xs sm:text-sm shadow-sm"
                         >
                           対局開始
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[#856424] font-bold">
+                      <span className="text-amber-700 font-bold">
                         ホストの開始待ち…
                       </span>
                     )}
