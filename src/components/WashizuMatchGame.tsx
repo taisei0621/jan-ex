@@ -58,6 +58,7 @@ import {
   RoomEvent,
   RoomParticipant,
 } from '@/lib/onlineRoom';
+import { getSupabaseDiagnostics } from '@/lib/supabase';
 
 interface WashizuMatchGameProps {
   onOpenPaifu?: (recordId: string) => void;
@@ -1144,7 +1145,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       <span className="text-[11px] text-emerald-200">
                         {onlineRoom.mode === 'supabase'
                           ? 'オンライン同期中'
-                          : 'ローカル別タブ同期中（同ブラウザ別タブでテスト可）'}
+                          : (() => {
+                              const d = getSupabaseDiagnostics();
+                              return `ローカル別タブ同期中 (URL:${d.hasUrl ? '○' : '×'} KEY:${d.hasKey ? '○' : '×'})`;
+                            })()}
                       </span>
                       <span className="text-[11px] text-white/70">
                         ({onlineStatus === 'connected' ? '接続済み' : '接続中...'})
