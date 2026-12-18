@@ -13,6 +13,8 @@ import {
   Maximize2,
   Minimize2,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
 import { TILE_NAMES } from '@/engine/tiles';
@@ -383,6 +385,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [autoSort, setAutoSort] = useState(true);
   const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [matchLength, setMatchLength] = useState<MatchLength>('tonpuu');
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -423,9 +426,41 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
   const onlineRoomRef = useRef<OnlineRoomConnection | null>(null);
   const matchRef = useRef<WashizuMatchState | null>(null);
+  const discardAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastSoundDiscardUidRef = useRef<string | null>(null);
   useEffect(() => {
     matchRef.current = match;
   }, [match]);
+
+  useEffect(() => {
+    if (typeof Audio === 'undefined') return;
+    const audio = new Audio('/dahaion.mp3');
+    audio.preload = 'auto';
+    audio.volume = 0.85;
+    discardAudioRef.current = audio;
+    return () => {
+      discardAudioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const uid = match?.lastDiscard?.tile.uid ?? null;
+    if (!uid) {
+      if (!match) lastSoundDiscardUidRef.current = null;
+      return;
+    }
+    if (lastSoundDiscardUidRef.current === uid) return;
+    lastSoundDiscardUidRef.current = uid;
+    if (!soundEnabled || !discardAudioRef.current) return;
+    try {
+      discardAudioRef.current.currentTime = 0;
+      void discardAudioRef.current.play().catch(() => {
+        // ブラウザの自動再生制限時は無視
+      });
+    } catch {
+      // ignore audio error
+    }
+  }, [match, soundEnabled]);
 
   const mySeat: SeatIndex = useMemo(() => {
     if (!onlineRoom) return 0;
@@ -1692,6 +1727,25 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             className="px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold"
           >
             速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            className={`px-2 sm:px-2.5 py-1 rounded border font-bold flex items-center gap-1 transition ${
+              soundEnabled
+                ? 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-700'
+                : 'bg-stone-200 border-stone-400 text-stone-500'
+            }`}
+          >
+            {soundEnabled ? (
+              <>
+                <Volume2 className="w-3.5 h-3.5" /> 音ON
+              </>
+            ) : (
+              <>
+                <VolumeX className="w-3.5 h-3.5" /> 消音
+              </>
+            )}
           </button>
           <button
             type="button"
