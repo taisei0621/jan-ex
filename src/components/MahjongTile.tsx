@@ -28,19 +28,19 @@ interface MahjongTileProps {
 }
 
 const SIZE_CLASSES = {
-  xxs: 'w-[24px] h-[34px] text-[10px] rounded-[3px]',
-  xs: 'w-7 h-10 text-xs rounded-[4px]',
-  sm: 'w-9 h-[50px] text-sm rounded-[5px]',
-  md: 'w-11 h-[60px] sm:w-12 sm:h-[66px] text-base rounded-md',
-  lg: 'w-14 h-[76px] text-lg rounded-lg',
+  xxs: 'w-[16px] h-[23px] sm:w-[24px] sm:h-[34px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
+  xs: 'w-5 h-7 sm:w-7 sm:h-10 text-[10px] sm:text-xs rounded-[3px] sm:rounded-[4px]',
+  sm: 'w-7 h-10 sm:w-9 sm:h-[50px] text-xs sm:text-sm rounded-[4px] sm:rounded-[5px]',
+  md: 'w-[23px] h-[34px] sm:w-9 sm:h-[50px] md:w-11 md:h-[60px] lg:w-12 lg:h-[66px] text-xs sm:text-base rounded-[3px] sm:rounded-md',
+  lg: 'w-11 h-[60px] sm:w-14 sm:h-[76px] text-base sm:text-lg rounded-lg',
 };
 
 const YOKO_SIZE_CLASSES = {
-  xxs: 'w-[34px] h-[23px] text-[10px] rounded-[3px]',
-  xs: 'w-10 h-7 text-xs rounded-[4px]',
-  sm: 'w-[50px] h-9 text-sm rounded-[5px]',
-  md: 'w-[60px] h-11 sm:w-[66px] sm:h-12 text-base rounded-md',
-  lg: 'w-[76px] h-14 text-lg rounded-lg',
+  xxs: 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px] text-[9px] sm:text-[10px] rounded-[2px] sm:rounded-[3px]',
+  xs: 'w-7 h-5 sm:w-10 sm:h-7 text-[10px] sm:text-xs rounded-[3px] sm:rounded-[4px]',
+  sm: 'w-10 h-7 sm:w-[50px] sm:h-9 text-xs sm:text-sm rounded-[4px] sm:rounded-[5px]',
+  md: 'w-[34px] h-[23px] sm:w-[50px] sm:h-9 md:w-[60px] md:h-11 lg:w-[66px] lg:h-12 text-xs sm:text-base rounded-[3px] sm:rounded-md',
+  lg: 'w-[60px] h-11 sm:w-[76px] sm:h-14 text-base sm:text-lg rounded-lg',
 };
 
 export const MahjongTile: React.FC<MahjongTileProps> = ({

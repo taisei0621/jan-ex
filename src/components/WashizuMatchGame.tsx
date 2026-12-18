@@ -98,11 +98,11 @@ const RotatedTile: React.FC<{
   const boxClass =
     tileSize === 'xxs'
       ? isSideways
-        ? 'w-[34px] h-[23px]'
-        : 'w-[23px] h-[34px]'
+        ? 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px]'
+        : 'w-[16px] h-[23px] sm:w-[23px] sm:h-[34px]'
       : isSideways
-      ? 'w-8 h-6 sm:w-9 sm:h-7'
-      : 'w-6 h-8 sm:w-7 sm:h-9';
+      ? 'w-7 h-5 sm:w-9 sm:h-7'
+      : 'w-5 h-7 sm:w-7 sm:h-9';
 
   return (
     <div
@@ -146,8 +146,10 @@ const RiverGrid: React.FC<{
   if (discards.length === 0) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 flex items-center justify-center text-[10px] text-[#f7f5eb]/35 ${
-          isVertical ? 'h-[168px] sm:h-[174px] w-[114px] sm:w-[120px]' : 'h-[114px] sm:h-[118px] w-full'
+        className={`bg-black/20 border border-white/10 flex items-center justify-center text-[9px] sm:text-[10px] text-[#f7f5eb]/35 ${
+          isVertical
+            ? 'h-[112px] sm:h-[174px] w-[78px] sm:w-[120px]'
+            : 'h-[78px] sm:h-[118px] w-full'
         }`}
       >
         {label}
@@ -158,7 +160,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 p-1 min-h-[168px] sm:min-h-[174px] w-[114px] sm:w-[120px] flex gap-0.5 overflow-visible ${
+        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] sm:min-h-[174px] w-[78px] sm:w-[120px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -187,7 +189,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/20 border border-white/10 p-1 h-[114px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
+      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -353,6 +355,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
   const [dragOverUid, setDragOverUid] = useState<string | null>(null);
+  const [reorderTapMode, setReorderTapMode] = useState(false);
+  const [moveSourceUid, setMoveSourceUid] = useState<string | null>(null);
   const [onlinePassphrase, setOnlinePassphrase] = useState('');
   const [onlineNickname, setOnlineNickname] = useState('プレイヤー');
   const [onlineRoom, setOnlineRoom] = useState<OnlineRoomConnection | null>(null);
@@ -830,8 +834,23 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   };
 
   const handleTileClick = (uid: string) => {
-    if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== mySeat) return;
+    if (!match) return;
     const human = match.players[mySeat];
+
+    // スマホ・タップでの手動理牌移動モード
+    if (!autoSort && reorderTapMode && !human.isRiichi) {
+      if (!moveSourceUid) {
+        setMoveSourceUid(uid);
+      } else {
+        if (moveSourceUid !== uid) {
+          dispatchPlayerAction({ kind: 'reorder', fromUid: moveSourceUid, toUid: uid });
+        }
+        setMoveSourceUid(null);
+      }
+      return;
+    }
+
+    if (match.phase !== 'player_action' || match.currentTurnSeat !== mySeat) return;
     if (human.isRiichi) return;
 
     if (oneClickDiscard && !riichiArmed) {
@@ -1220,8 +1239,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         isFullscreen ? 'fixed inset-0 z-50 p-2' : 'p-2 sm:p-3 gap-2'
       }`}
     >
-      {/* 上部コントロールバー（明るい白カード） */}
-      <div className="h-10 shrink-0 flex items-center justify-between bg-white border border-stone-300 rounded-lg px-3 shadow-sm text-xs">
+      {/* 上部コントロールバー（スマホ時は自然に折り返し） */}
+      <div className="min-h-9 shrink-0 flex flex-wrap items-center justify-between gap-1.5 bg-white border border-stone-300 rounded-lg px-2 sm:px-3 py-1 shadow-sm text-[11px] sm:text-xs">
         <div className="flex items-center gap-2 tabular-nums">
           <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
             東{match.kyoku}局 {match.honba}本場
@@ -1269,8 +1288,16 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setAutoSort((v) => !v)}
-            className={`px-2.5 py-1 rounded border font-bold transition ${
+            onClick={() => {
+              setAutoSort((v) => {
+                if (!v) {
+                  setReorderTapMode(false);
+                  setMoveSourceUid(null);
+                }
+                return !v;
+              });
+            }}
+            className={`px-2 sm:px-2.5 py-1 rounded border font-bold transition ${
               !autoSort
                 ? 'bg-amber-100 text-amber-900 border-amber-400'
                 : 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-700'
@@ -1279,13 +1306,29 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             自動理牌: {autoSort ? 'ON' : 'OFF'}
           </button>
           {!autoSort && (
-            <button
-              type="button"
-              onClick={() => dispatchPlayerAction({ kind: 'sort_manual' })}
-              className="px-2.5 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold"
-            >
-              手動理牌
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setReorderTapMode((v) => !v);
+                  setMoveSourceUid(null);
+                }}
+                className={`px-2 sm:px-2.5 py-1 rounded border font-bold transition ${
+                  reorderTapMode
+                    ? 'bg-amber-500 text-slate-950 border-amber-600'
+                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                }`}
+              >
+                {reorderTapMode ? '移動中(完了)' : 'タップ移動'}
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatchPlayerAction({ kind: 'sort_manual' })}
+                className="px-2 sm:px-2.5 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold"
+              >
+                整列
+              </button>
+            </>
           )}
           <label className="hidden md:flex items-center gap-1 text-stone-700 cursor-pointer ml-1">
             <input
@@ -1389,13 +1432,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               </span>
             )}
           </div>
-          <div className="flex items-center justify-center gap-2">
-            <div className="flex flex-row-reverse justify-center gap-0.5">
+          <div className="flex items-center justify-center gap-1 sm:gap-2">
+            <div className="flex flex-row-reverse justify-center gap-px sm:gap-0.5">
               {toimen.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
                   tile={toVisibleOpponentTile(t)}
                   angle={180}
+                  tileSize="xxs"
                 />
               ))}
             </div>
@@ -1404,28 +1448,28 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         </div>
 
         {/* 2. 中央卓エリア（上家・十字河4つ＋コンパス・下家） */}
-        <div className="flex-1 min-h-0 grid grid-cols-12 gap-1.5 items-center my-1">
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-0.5 sm:gap-1.5 items-center my-0.5 sm:my-1">
           {/* 左：上家 */}
-          <div className="col-span-2 flex flex-col items-center gap-1">
+          <div className="col-span-2 flex flex-col items-center gap-0.5 sm:gap-1">
             <div
-              className={`flex flex-wrap items-center justify-center gap-1 text-[10px] bg-[#14171a] px-1.5 py-0.5 border tabular-nums ${
+              className={`flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] bg-[#14171a] px-1 sm:px-1.5 py-0.5 border tabular-nums ${
                 kami.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
               }`}
             >
               <span className="font-bold text-[#e0b868]">
                 {getWashizuSeatWindLabel(kamiSeat, match.dealerSeat)}
               </span>
-              <span className="font-bold text-[#f7f5eb]">{kami.name}</span>
+              <span className="font-bold text-[#f7f5eb] max-w-[44px] sm:max-w-none truncate">{kami.name}</span>
               <span className="font-bold text-[#e0b868]">
                 {kami.score.toLocaleString()}
               </span>
               {kami.isRiichi && (
-                <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[9px] font-bold">
+                <span className="px-0.5 sm:px-1 bg-[#b32424] text-[#f7f5eb] text-[8px] sm:text-[9px] font-bold">
                   立直
                 </span>
               )}
             </div>
-            <div className="flex flex-col gap-0.5 items-center">
+            <div className="flex flex-col gap-px sm:gap-0.5 items-center">
               {kami.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -1439,8 +1483,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
 
           {/* 中央：十字の河 ＋ 中央コンパス */}
-          <div className="col-span-8 flex flex-col items-center justify-center gap-1.5">
-            <div className="w-[184px] sm:w-[200px]">
+          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5">
+            <div className="w-[128px] sm:w-[200px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1449,7 +1493,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-center gap-1.5">
+            <div className="flex items-center justify-center gap-1 sm:gap-1.5">
               <RiverGrid
                 discards={kami.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1458,35 +1502,35 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
 
               {/* 卓中央コンパス（等幅数字 tabular-nums） */}
-              <div className="w-[136px] sm:w-[158px] h-[168px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-2 flex flex-col justify-between text-center tabular-nums">
-                <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
+              <div className="w-[96px] sm:w-[158px] h-[112px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
+                <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
                   <span className={match.currentTurnSeat === toimenSeat ? 'text-[#e0b868] font-bold' : ''}>
                     対:{getWashizuSeatWindLabel(toimenSeat, match.dealerSeat)}
                   </span>
                   <span className="text-[#f7f5eb] font-bold">残 {remainingDraws}</span>
                 </div>
 
-                <div className="border-y border-[#2c3038] py-1.5 space-y-1">
-                  <p className="text-xs font-bold text-[#e0b868]">
+                <div className="border-y border-[#2c3038] py-0.5 sm:py-1.5 space-y-0.5 sm:space-y-1">
+                  <p className="text-[10px] sm:text-xs font-bold text-[#e0b868]">
                     東{match.kyoku}局 {match.honba}本場
                   </p>
-                  <div className="flex items-center justify-center gap-1.5">
-                    <span className="text-[10px] text-[#d1d5db]">
+                  <div className="flex items-center justify-center gap-1 sm:gap-1.5">
+                    <span className="text-[9px] sm:text-[10px] text-[#d1d5db]">
                       ドラ <strong className="text-[#f7f5eb]">{TILE_NAMES[doraTileId]}</strong>
                     </span>
-                    <MahjongTile tile={{ typeId: match.doraIndicator }} size="xs" isDora />
+                    <MahjongTile tile={{ typeId: match.doraIndicator }} size="xxs" isDora />
                   </div>
-                  <p className="text-[10px] text-[#b32424] font-bold h-3.5">
+                  <p className="text-[9px] sm:text-[10px] text-[#b32424] font-bold h-3 sm:h-3.5">
                     {match.riichiSticks > 0 ? `供託 ${match.riichiSticks}本` : ''}
                   </p>
                 </div>
 
-                <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
+                <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
                   <span className={match.currentTurnSeat === kamiSeat ? 'text-[#e0b868] font-bold' : ''}>
                     上:{getWashizuSeatWindLabel(kamiSeat, match.dealerSeat)}
                   </span>
                   <span className={match.currentTurnSeat === mySeat ? 'text-[#e0b868] font-bold' : ''}>
-                    自:{getWashizuSeatWindLabel(mySeat, match.dealerSeat)} {human.score.toLocaleString()}
+                    自:{getWashizuSeatWindLabel(mySeat, match.dealerSeat)}
                   </span>
                   <span className={match.currentTurnSeat === shimoSeat ? 'text-[#e0b868] font-bold' : ''}>
                     下:{getWashizuSeatWindLabel(shimoSeat, match.dealerSeat)}
@@ -1502,7 +1546,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               />
             </div>
 
-            <div className="w-[184px] sm:w-[200px]">
+            <div className="w-[128px] sm:w-[200px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -1513,26 +1557,26 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
 
           {/* 右：下家 */}
-          <div className="col-span-2 flex flex-col items-center gap-1">
+          <div className="col-span-2 flex flex-col items-center gap-0.5 sm:gap-1">
             <div
-              className={`flex flex-wrap items-center justify-center gap-1 text-[10px] bg-[#14171a] px-1.5 py-0.5 border tabular-nums ${
+              className={`flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] bg-[#14171a] px-1 sm:px-1.5 py-0.5 border tabular-nums ${
                 shimo.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
               }`}
             >
               <span className="font-bold text-[#e0b868]">
                 {getWashizuSeatWindLabel(shimoSeat, match.dealerSeat)}
               </span>
-              <span className="font-bold text-[#f7f5eb]">{shimo.name}</span>
+              <span className="font-bold text-[#f7f5eb] max-w-[44px] sm:max-w-none truncate">{shimo.name}</span>
               <span className="font-bold text-[#e0b868]">
                 {shimo.score.toLocaleString()}
               </span>
               {shimo.isRiichi && (
-                <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[9px] font-bold">
+                <span className="px-0.5 sm:px-1 bg-[#b32424] text-[#f7f5eb] text-[8px] sm:text-[9px] font-bold">
                   立直
                 </span>
               )}
             </div>
-            <div className="flex flex-col-reverse gap-0.5 items-center">
+            <div className="flex flex-col-reverse gap-px sm:gap-0.5 items-center">
               {shimo.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -1548,7 +1592,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
         {/* 大きな鳴き・ロン フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
         {isCallPrompt && match.humanCalls && match.lastDiscard && (
-          <div className="absolute bottom-[118px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-center gap-2.5 max-w-[95%]">
+          <div className="absolute bottom-[88px] sm:bottom-[118px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-3 sm:px-4 py-2 sm:py-3 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 max-w-[96%]">
             <div className="flex items-center gap-2 mr-1">
               <MahjongTile tile={match.lastDiscard.tile} size="sm" />
               <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
@@ -1634,8 +1678,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         {/* 大きな立直・ツモ フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
         {!isCallPrompt &&
           match.phase === 'player_action' &&
+          match.currentTurnSeat === mySeat &&
           (canDeclareRiichiNow || Boolean(humanTsumoWin)) && (
-            <div className="absolute bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-4 py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-3 max-w-[95%]">
+            <div className="absolute bottom-[88px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-[96%]">
               {canDeclareRiichiNow && (
                 <button
                   type="button"
@@ -1663,48 +1708,51 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           )}
 
         {/* 3. 自分の下部エリア（すべて固定高さで上下ブレを完全防止） */}
-        <div className="shrink-0 space-y-1">
-          {/* 固定高さアクションスロット (h-10) */}
-          <div className="h-10 flex items-center justify-between px-2 bg-[#14171a]/85 border border-white/10">
-            <div className="flex items-center gap-2 text-xs tabular-nums">
-              <span className="px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold">
+        <div className="shrink-0 space-y-0.5 sm:space-y-1">
+          {/* 固定高さアクションスロット */}
+          <div className="h-8 sm:h-10 flex items-center justify-between px-1.5 sm:px-2 bg-[#14171a]/85 border border-white/10">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs tabular-nums overflow-hidden">
+              <span className="px-1 sm:px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold shrink-0">
                 {getWashizuSeatWindLabel(mySeat, match.dealerSeat)}家
               </span>
-              <span className="font-bold text-[#f7f5eb]">
+              <span className="font-bold text-[#f7f5eb] truncate">
                 {human.name}：{human.score.toLocaleString()}点
               </span>
               <span
-                className={`text-[11px] font-bold ${
+                className={`text-[10px] sm:text-[11px] font-bold shrink-0 ${
                   waitPreview.waits.length > 0 ? 'visible text-[#e0b868]' : 'invisible'
                 }`}
               >
                 （{waitPreview.label}）
               </span>
               <div
-                className={`flex items-center gap-0.5 ${
+                className={`flex items-center gap-0.5 shrink-0 ${
                   waitPreview.waits.length > 0 ? 'visible' : 'invisible'
                 }`}
               >
                 {waitPreview.waits.slice(0, 6).map((tid) => (
-                  <MahjongTile key={tid} tile={{ typeId: tid }} size="xs" />
+                  <MahjongTile key={tid} tile={{ typeId: tid }} size="xxs" />
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {!autoSort && !human.isRiichi && (
-                <span className="text-[11px] font-bold text-[#e0b868] hidden sm:inline">
-                  手動理牌中：牌をドラッグして好きな場所へ移動可
+                <span className="text-[10px] sm:text-[11px] font-bold text-[#e0b868] hidden sm:inline">
+                  {reorderTapMode
+                    ? 'タップ移動中：動かしたい牌→移動先をタップ'
+                    : '手動理牌中：ドラッグまたは「タップ移動」で並び替え可'}
                 </span>
               )}
             </div>
           </div>
 
-          {/* 自分の手牌 (h-[64px] 固定) */}
-          <div className="h-[64px] flex items-center justify-center gap-3 bg-black/25 border border-white/10 px-2">
-            <div className="flex items-center justify-center gap-0.5 sm:gap-1">
+          {/* 自分の手牌 (モバイル14枚完全収容 + PCゆったり表示) */}
+          <div className="min-h-[44px] sm:h-[64px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0">
+            <div className="flex items-center justify-center gap-px sm:gap-1">
               {human.hand.map((tile) => {
                 const canDrag = !autoSort && !human.isRiichi;
+                const isMoveInteractive = !autoSort && reorderTapMode && !human.isRiichi;
                 return (
                   <div
                     key={tile.uid}
@@ -1725,11 +1773,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       tile={tile}
                       size="md"
                       isDora={tile.typeId === doraTileId}
-                      selected={selectedUid === tile.uid}
+                      selected={selectedUid === tile.uid || moveSourceUid === tile.uid}
                       disabled={
-                        match.phase !== 'player_action' ||
-                        match.currentTurnSeat !== mySeat ||
-                        human.isRiichi
+                        !isMoveInteractive &&
+                        (match.phase !== 'player_action' ||
+                          match.currentTurnSeat !== mySeat ||
+                          human.isRiichi)
                       }
                       onClick={() => handleTileClick(tile.uid)}
                     />
@@ -1758,14 +1807,20 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                     size="md"
                     isTsumo
                     isDora={match.currentTsumo.typeId === doraTileId}
-                    selected={selectedUid === match.currentTsumo.uid}
-                    disabled={match.phase !== 'player_action' || human.isRiichi}
+                    selected={
+                      selectedUid === match.currentTsumo.uid ||
+                      moveSourceUid === match.currentTsumo.uid
+                    }
+                    disabled={
+                      !(!autoSort && reorderTapMode && !human.isRiichi) &&
+                      (match.phase !== 'player_action' || human.isRiichi)
+                    }
                     onClick={() => handleTileClick(match.currentTsumo!.uid)}
                   />
                 </div>
               )}
             </div>
-            <MeldStrip melds={human.melds} size="sm" />
+            <MeldStrip melds={human.melds} size="xs" />
           </div>
         </div>
 

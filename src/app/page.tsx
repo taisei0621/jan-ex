@@ -20,14 +20,14 @@ export default function Home() {
   return (
     <div className="h-[100dvh] overflow-hidden flex flex-col bg-[#edf1ee] text-slate-800">
       {/* ヘッダー（大きくて押しやすい3モードタブ） */}
-      <header className="h-16 shrink-0 bg-white border-b border-stone-300 px-3 sm:px-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-[#146c3f] text-white flex items-center justify-center font-bold text-base shadow-sm">
+      <header className="h-12 sm:h-16 shrink-0 bg-white border-b border-stone-300 px-2 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#146c3f] text-white flex items-center justify-center font-bold text-sm sm:text-base shadow-sm shrink-0">
             透
           </div>
           <div>
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">
-              雀EX <span className="text-xs sm:text-sm font-medium text-stone-500">透明牌麻雀</span>
+            <h1 className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 leading-tight whitespace-nowrap">
+              雀EX <span className="text-[11px] sm:text-sm font-medium text-stone-500">透明牌麻雀</span>
             </h1>
             <p className="text-[11px] text-stone-500 hidden sm:block">
               4枚中3枚が透明ガラス牌・1枚が非公開の黒牌
@@ -35,12 +35,12 @@ export default function Home() {
           </div>
         </div>
 
-        <nav className="flex items-center gap-2">
+        <nav className="flex items-center gap-1 sm:gap-2">
           {(
             [
-              { id: 'match', label: '対局', icon: <Play className="w-4 h-4" /> },
-              { id: 'paifu', label: '牌譜再生', icon: <History className="w-4 h-4" /> },
-              { id: 'stats', label: '戦績・データ', icon: <BarChart3 className="w-4 h-4" /> },
+              { id: 'match', label: '対局', icon: <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> },
+              { id: 'paifu', label: '牌譜', icon: <History className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> },
+              { id: 'stats', label: '戦績', icon: <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> },
             ] as { id: AppMode; label: string; icon: React.ReactNode }[]
           ).map((tab) => {
             const active = mode === tab.id;
@@ -52,7 +52,7 @@ export default function Home() {
                   if (tab.id === 'paifu') setSelectedPaifuId(null);
                   setMode(tab.id);
                 }}
-                className={`px-4 sm:px-6 py-2.5 rounded-lg text-xs sm:text-sm font-bold border flex items-center gap-1.5 transition shadow-sm ${
+                className={`px-2.5 sm:px-5 py-1.5 sm:py-2.5 rounded-lg text-[11px] sm:text-sm font-bold border flex items-center gap-1 sm:gap-1.5 transition shadow-sm whitespace-nowrap ${
                   active
                     ? 'bg-[#146c3f] text-white border-[#0f5430]'
                     : 'bg-stone-100 text-stone-700 border-stone-300 hover:bg-stone-200'
