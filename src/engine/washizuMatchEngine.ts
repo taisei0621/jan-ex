@@ -16,6 +16,8 @@ import { createWashizuDeck } from './washizuEngine';
 
 export type SeatIndex = 0 | 1 | 2 | 3; // 0: あなた, 1: 下家(CPU), 2: 対面(CPU), 3: 上家(CPU)
 
+export type MatchLength = 'tonpuu' | 'hanchan';
+
 export type MeldType = 'pon' | 'chi' | 'daiminkan';
 
 export interface Meld {
@@ -88,6 +90,7 @@ export interface WashizuMatchState {
     | 'round_end'
     | 'match_end';
   withRiipaiPrep?: boolean;
+  matchLength?: MatchLength;
   roundResult: {
     type: 'agari' | 'ryuukyoku';
     agari?: WashizuRoundAgariInfo;
@@ -158,6 +161,7 @@ export function initWashizuMatch(
     humanSeats?: SeatIndex[];
     playerNames?: Partial<Record<SeatIndex, string>>;
     withRiipaiPrep?: boolean;
+    matchLength?: MatchLength;
   }
 ): WashizuMatchState {
   const humanSet = new Set<SeatIndex>(options?.humanSeats ?? [0]);
@@ -204,6 +208,7 @@ export function initWashizuMatch(
     players,
     seed,
     withRiipaiPrep: options?.withRiipaiPrep,
+    matchLength: options?.matchLength ?? 'tonpuu',
   });
 }
 
@@ -224,9 +229,10 @@ export function setupWashizuRound(params: {
   ];
   seed?: string;
   withRiipaiPrep?: boolean;
+  matchLength?: MatchLength;
 }): WashizuMatchState {
   const rng = params.seed
-    ? createSeededRng(`${params.seed}-k${params.kyoku}-h${params.honba}`)
+    ? createSeededRng(`${params.seed}-w${params.roundWind}-k${params.kyoku}-h${params.honba}`)
     : Math.random;
   const wall = shuffleWall(createWashizuDeck(true), rng);
   const doraIndicator = wall[0].typeId;
@@ -291,6 +297,7 @@ export function setupWashizuRound(params: {
       ? 'player_action'
       : 'cpu_thinking',
     withRiipaiPrep: params.withRiipaiPrep,
+    matchLength: params.matchLength ?? 'tonpuu',
     roundResult: null,
     turnCount: 1,
     seed: params.seed,
@@ -1844,22 +1851,38 @@ export function proceedWashizuNextRound(
     ? state.dealerSeat
     : (((state.dealerSeat + 1) % 4) as SeatIndex);
 
+  const matchLength: MatchLength = state.matchLength ?? 'tonpuu';
   const someoneBusted = state.players.some((p) => p.score < 0);
-  if (someoneBusted || nextKyoku > 4) {
+  if (someoneBusted) {
     return {
       ...state,
       phase: 'match_end',
     };
   }
 
+  let nextRoundWind = state.roundWind;
+  let nextKyokuVal = nextKyoku;
+  if (nextKyoku > 4) {
+    if (matchLength === 'hanchan' && state.roundWind === 27) {
+      nextRoundWind = 28; // 南1局へ
+      nextKyokuVal = 1;
+    } else {
+      return {
+        ...state,
+        phase: 'match_end',
+      };
+    }
+  }
+
   return setupWashizuRound({
-    roundWind: state.roundWind,
-    kyoku: nextKyoku,
+    roundWind: nextRoundWind,
+    kyoku: nextKyokuVal,
     honba: nextHonba,
     riichiSticks: state.riichiSticks,
     dealerSeat: nextDealer,
     players: state.players,
     seed: state.seed,
     withRiipaiPrep: state.withRiipaiPrep,
+    matchLength,
   });
 }

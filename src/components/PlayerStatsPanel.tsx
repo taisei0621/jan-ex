@@ -7,11 +7,13 @@ import { computeDerivedStats, WashizuPlayerStats } from '@/lib/playerStats';
 interface PlayerStatsPanelProps {
   stats: WashizuPlayerStats;
   onReset: () => void;
+  title?: string;
 }
 
 export const PlayerStatsPanel: React.FC<PlayerStatsPanelProps> = ({
   stats,
   onReset,
+  title = 'あなたの対局戦績（終局時反映）',
 }) => {
   const d = computeDerivedStats(stats);
 
@@ -20,9 +22,7 @@ export const PlayerStatsPanel: React.FC<PlayerStatsPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-[#146c3f]" />
-          <h3 className="text-sm font-bold text-slate-900">
-            あなたの対局戦績（自動記録）
-          </h3>
+          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
         </div>
         <button
           type="button"

@@ -28,12 +28,17 @@ export const INITIAL_PLAYER_STATS: WashizuPlayerStats = {
   yakumanCount: 0,
 };
 
-const STATS_STORAGE_KEY = 'jan_ex_washizu_player_stats_v1';
+export type MatchLengthKey = 'tonpuu' | 'hanchan';
 
-export function loadPlayerStats(): WashizuPlayerStats {
+const STATS_STORAGE_KEYS: Record<MatchLengthKey, string> = {
+  tonpuu: 'jan_ex_washizu_player_stats_v1',
+  hanchan: 'jan_ex_washizu_player_stats_hanchan_v1',
+};
+
+export function loadPlayerStats(mode: MatchLengthKey = 'tonpuu'): WashizuPlayerStats {
   if (typeof window === 'undefined') return { ...INITIAL_PLAYER_STATS };
   try {
-    const raw = localStorage.getItem(STATS_STORAGE_KEY);
+    const raw = localStorage.getItem(STATS_STORAGE_KEYS[mode]);
     if (!raw) return { ...INITIAL_PLAYER_STATS };
     const parsed = JSON.parse(raw);
     return {
@@ -48,22 +53,50 @@ export function loadPlayerStats(): WashizuPlayerStats {
   }
 }
 
-export function savePlayerStats(stats: WashizuPlayerStats): void {
+export function savePlayerStats(
+  stats: WashizuPlayerStats,
+  mode: MatchLengthKey = 'tonpuu'
+): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+    localStorage.setItem(STATS_STORAGE_KEYS[mode], JSON.stringify(stats));
   } catch {
     // ignore storage errors
   }
 }
 
-export function resetPlayerStats(): WashizuPlayerStats {
+export function resetPlayerStats(mode: MatchLengthKey = 'tonpuu'): WashizuPlayerStats {
   const fresh: WashizuPlayerStats = {
     ...INITIAL_PLAYER_STATS,
     placements: [0, 0, 0, 0],
   };
-  savePlayerStats(fresh);
+  savePlayerStats(fresh, mode);
   return fresh;
+}
+
+export function mergeMatchStats(
+  base: WashizuPlayerStats,
+  session: WashizuPlayerStats,
+  placementIndex: number
+): WashizuPlayerStats {
+  const nextPlacements: [number, number, number, number] = [...base.placements];
+  if (placementIndex >= 0 && placementIndex < 4) {
+    nextPlacements[placementIndex] += 1;
+  }
+  return {
+    matchesPlayed: base.matchesPlayed + 1,
+    placements: nextPlacements,
+    roundsPlayed: base.roundsPlayed + session.roundsPlayed,
+    wins: base.wins + session.wins,
+    tsumoWins: base.tsumoWins + session.tsumoWins,
+    ronWins: base.ronWins + session.ronWins,
+    dealIns: base.dealIns + session.dealIns,
+    riichiRounds: base.riichiRounds + session.riichiRounds,
+    meldRounds: base.meldRounds + session.meldRounds,
+    totalWinPoints: base.totalWinPoints + session.totalWinPoints,
+    bestRoundPoints: Math.max(base.bestRoundPoints, session.bestRoundPoints),
+    yakumanCount: base.yakumanCount + session.yakumanCount,
+  };
 }
 
 export function computeDerivedStats(stats: WashizuPlayerStats) {

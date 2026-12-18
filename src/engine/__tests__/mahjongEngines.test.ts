@@ -34,7 +34,11 @@ import {
   reorderWashizuHand,
   skipHumanCall,
 } from '@/engine/washizuMatchEngine';
-import { computeDerivedStats, INITIAL_PLAYER_STATS } from '@/lib/playerStats';
+import {
+  computeDerivedStats,
+  INITIAL_PLAYER_STATS,
+  mergeMatchStats,
+} from '@/lib/playerStats';
 
 function makeTiles(typeIds: number[]): TileInstance[] {
   return typeIds.map((typeId, idx) => ({
@@ -462,6 +466,51 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     expect(prepMatch.phase).toBe('riipai_prep');
     const started = finishRiipaiPrep(prepMatch);
     expect(started.phase).toBe('player_action');
+
+    // 東南戦(hanchan)は東4局の次に南1局へ進み、南4局後にmatch_endになる
+    const east4 = {
+      ...initWashizuMatch('hanchan-test', { matchLength: 'hanchan' }),
+      roundWind: 27,
+      kyoku: 4,
+      dealerSeat: 3 as const,
+      phase: 'round_end' as const,
+      roundResult: {
+        type: 'ryuukyoku' as const,
+        tenpaiSeats: [],
+        pointDeltas: [0, 0, 0, 0] as [number, number, number, number],
+      },
+    };
+    const south1 = proceedWashizuNextRound(east4);
+    expect(south1.roundWind).toBe(28);
+    expect(south1.kyoku).toBe(1);
+    expect(south1.phase).not.toBe('match_end');
+
+    const south4 = {
+      ...south1,
+      roundWind: 28,
+      kyoku: 4,
+      dealerSeat: 3 as const,
+      phase: 'round_end' as const,
+      roundResult: {
+        type: 'ryuukyoku' as const,
+        tenpaiSeats: [],
+        pointDeltas: [0, 0, 0, 0] as [number, number, number, number],
+      },
+    };
+    const ended = proceedWashizuNextRound(south4);
+    expect(ended.phase).toBe('match_end');
+
+    // 終局時の一括戦績マージ
+    const merged = mergeMatchStats(
+      INITIAL_PLAYER_STATS,
+      { ...INITIAL_PLAYER_STATS, roundsPlayed: 8, wins: 2, bestRoundPoints: 8000 },
+      0
+    );
+    expect(merged.matchesPlayed).toBe(1);
+    expect(merged.placements).toEqual([1, 0, 0, 0]);
+    expect(merged.roundsPlayed).toBe(8);
+    expect(merged.wins).toBe(2);
+    expect(merged.bestRoundPoints).toBe(8000);
   });
 });
 

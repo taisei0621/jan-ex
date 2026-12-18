@@ -30,6 +30,7 @@ import {
   getWashizuSeatWindLabel,
   getTodayDailySeed,
   initWashizuMatch,
+  MatchLength,
   Meld,
   proceedWashizuNextRound,
   reorderWashizuHand,
@@ -41,7 +42,9 @@ import {
 } from '@/engine/washizuMatchEngine';
 import { MahjongTile } from './MahjongTile';
 import {
+  INITIAL_PLAYER_STATS,
   loadPlayerStats,
+  mergeMatchStats,
   savePlayerStats,
   WashizuPlayerStats,
 } from '@/lib/playerStats';
@@ -339,7 +342,11 @@ function applyOnlinePlayerAction(
       prev.players.forEach((p) => {
         playerNames[p.seat] = p.name;
       });
-      return initWashizuMatch(prev.seed, { humanSeats, playerNames });
+      return initWashizuMatch(prev.seed, {
+        humanSeats,
+        playerNames,
+        matchLength: prev.matchLength ?? 'tonpuu',
+      });
     }
     default:
       return prev;
@@ -356,6 +363,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [autoSort, setAutoSort] = useState(true);
   const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
+  const [matchLength, setMatchLength] = useState<MatchLength>('tonpuu');
   const [customSeedInput, setCustomSeedInput] = useState('');
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -387,6 +395,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
   const lastRecordedRoundRef = useRef<string | null>(null);
   const lastRecordedMatchRef = useRef<string | null>(null);
+  const sessionStatsRef = useRef<WashizuPlayerStats>({
+    ...INITIAL_PLAYER_STATS,
+    placements: [0, 0, 0, 0],
+  });
   const lastSavedPaifuKeyRef = useRef<string | null>(null);
   const currentRoundStepsRef = useRef<PaifuStep[]>([]);
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
@@ -460,7 +472,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     }
 
     const isNewRound =
-      !prev || prev.kyoku !== match.kyoku || prev.honba !== match.honba;
+      !prev ||
+      prev.roundWind !== match.roundWind ||
+      prev.kyoku !== match.kyoku ||
+      prev.honba !== match.honba;
     if (isNewRound) {
       currentRoundStepsRef.current = [
         {
@@ -478,13 +493,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     }
 
     if (match.phase === 'round_end' && match.roundResult) {
-      const paifuKey = `${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
+      const paifuKey = `${match.roundWind}-${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
       if (lastSavedPaifuKeyRef.current !== paifuKey) {
         lastSavedPaifuKeyRef.current = paifuKey;
         const endLabel = describePaifuTransition(prev, match);
+        const windName = match.roundWind === 28 ? '南' : '東';
         const rec: PaifuRoundRecord = {
-          id: `paifu-${Date.now()}-${match.kyoku}-${match.honba}`,
-          title: `東${match.kyoku}局 ${match.honba}本場 — ${endLabel}`,
+          id: `paifu-${Date.now()}-${match.roundWind}-${match.kyoku}-${match.honba}`,
+          title: `${windName}${match.kyoku}局 ${match.honba}本場 — ${endLabel}`,
           createdAt: new Date().toISOString(),
           steps: [...currentRoundStepsRef.current],
         };
@@ -493,7 +509,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       }
     }
 
-    if (!prev || prev.kyoku !== match.kyoku || prev.honba !== match.honba) {
+    if (
+      !prev ||
+      prev.roundWind !== match.roundWind ||
+      prev.kyoku !== match.kyoku ||
+      prev.honba !== match.honba
+    ) {
       setCallBanner(null);
       return;
     }
@@ -581,22 +602,30 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     return () => clearTimeout(timer);
   }, [match, cpuDelayMs, noCall, onlineRoom, isOnlineHost]);
 
-  // 局終了・終局時の戦績自動保存（バックグラウンドのみ、画面には出さない）
+  // 戦績記録（各局はメモリに蓄積し、東風戦・東南戦それぞれの終局時に一括反映）
   useEffect(() => {
-    if (!match) return;
+    if (!match) {
+      sessionStatsRef.current = {
+        ...INITIAL_PLAYER_STATS,
+        placements: [0, 0, 0, 0],
+      };
+      lastRecordedRoundRef.current = null;
+      lastRecordedMatchRef.current = null;
+      return;
+    }
 
     if (match.phase === 'round_end' && match.roundResult) {
-      const roundKey = `${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
+      const roundKey = `${match.roundWind}-${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
       if (lastRecordedRoundRef.current !== roundKey) {
         lastRecordedRoundRef.current = roundKey;
         const human = match.players[mySeat];
         const rr = match.roundResult;
-        const prev = loadPlayerStats();
+        const cur = sessionStatsRef.current;
         const next: WashizuPlayerStats = {
-          ...prev,
-          roundsPlayed: prev.roundsPlayed + 1,
-          riichiRounds: prev.riichiRounds + (human.isRiichi ? 1 : 0),
-          meldRounds: prev.meldRounds + (human.melds.length > 0 ? 1 : 0),
+          ...cur,
+          roundsPlayed: cur.roundsPlayed + 1,
+          riichiRounds: cur.riichiRounds + (human.isRiichi ? 1 : 0),
+          meldRounds: cur.meldRounds + (human.melds.length > 0 ? 1 : 0),
         };
         if (rr.type === 'agari' && rr.agari) {
           if (rr.agari.winnerSeat === mySeat) {
@@ -615,27 +644,21 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             next.dealIns += 1;
           }
         }
-        savePlayerStats(next);
+        sessionStatsRef.current = next;
       }
     }
 
     if (match.phase === 'match_end') {
-      const matchKey = `end-${match.kyoku}-${match.turnCount}-${match.players[mySeat].score}`;
+      const matchKey = `end-${match.roundWind}-${match.kyoku}-${match.turnCount}-${match.players[mySeat].score}`;
       if (lastRecordedMatchRef.current !== matchKey) {
         lastRecordedMatchRef.current = matchKey;
         const sorted = [...match.players].sort((a, b) => b.score - a.score);
         const rankIdx = sorted.findIndex((p) => p.seat === mySeat);
         if (rankIdx >= 0 && rankIdx < 4) {
-          const prev = loadPlayerStats();
-          const nextPlacements: [number, number, number, number] = [
-            ...prev.placements,
-          ];
-          nextPlacements[rankIdx] += 1;
-          savePlayerStats({
-            ...prev,
-            matchesPlayed: prev.matchesPlayed + 1,
-            placements: nextPlacements,
-          });
+          const mode = match.matchLength ?? 'tonpuu';
+          const base = loadPlayerStats(mode);
+          const merged = mergeMatchStats(base, sessionStatsRef.current, rankIdx);
+          savePlayerStats(merged, mode);
         }
       }
     }
@@ -955,14 +978,21 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       humanSeats,
       playerNames,
       withRiipaiPrep: true,
+      matchLength,
     });
+    sessionStatsRef.current = {
+      ...INITIAL_PLAYER_STATS,
+      placements: [0, 0, 0, 0],
+    };
+    lastRecordedRoundRef.current = null;
+    lastRecordedMatchRef.current = null;
     setMatch(initial);
     setLobbyVote(null);
     setSelectedUid(null);
     setRiichiArmed(false);
     setChiPickerOpen(false);
     setLastSavedPaifuId(null);
-  }, [onlineRoom, isOnlineHost, participants]);
+  }, [onlineRoom, isOnlineHost, participants, matchLength]);
 
   const handleRequestLobbyReturn = useCallback(() => {
     if (!match) return;
@@ -1029,22 +1059,37 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     [onlineRoom, match, lobbyVote, mySeat]
   );
 
-  const handleStartMatch = useCallback((seed?: string) => {
-    if (onlineRoomRef.current) {
-      onlineRoomRef.current.leave();
-      setOnlineRoom(null);
-      setParticipants([]);
-      setOnlineStatus('idle');
-    }
-    setMatch(initWashizuMatch(seed));
-    setSelectedUid(null);
-    setRiichiArmed(false);
-    setChiPickerOpen(false);
-    setLastSavedPaifuId(null);
-  }, []);
+  const handleStartMatch = useCallback(
+    (seed?: string) => {
+      if (onlineRoomRef.current) {
+        onlineRoomRef.current.leave();
+        setOnlineRoom(null);
+        setParticipants([]);
+        setOnlineStatus('idle');
+      }
+      sessionStatsRef.current = {
+        ...INITIAL_PLAYER_STATS,
+        placements: [0, 0, 0, 0],
+      };
+      lastRecordedRoundRef.current = null;
+      lastRecordedMatchRef.current = null;
+      setMatch(initWashizuMatch(seed, { matchLength }));
+      setSelectedUid(null);
+      setRiichiArmed(false);
+      setChiPickerOpen(false);
+      setLastSavedPaifuId(null);
+    },
+    [matchLength]
+  );
 
   const handleRestartMatch = useCallback(() => {
     if (onlineRoom) {
+      sessionStatsRef.current = {
+        ...INITIAL_PLAYER_STATS,
+        placements: [0, 0, 0, 0],
+      };
+      lastRecordedRoundRef.current = null;
+      lastRecordedMatchRef.current = null;
       dispatchPlayerAction({ kind: 'restart' });
       setSelectedUid(null);
       setRiichiArmed(false);
@@ -1220,11 +1265,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-6 sm:p-8 shadow-lg text-white space-y-6">
             <div className="text-center space-y-2">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                透明牌麻雀　4人東風戦
+                透明牌麻雀　4人麻雀（東風戦 / 東南戦）
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl mx-auto leading-relaxed">
                 全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
-                透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち東風戦を制しましょう。
+                透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち対局を制しましょう。
               </p>
             </div>
 
@@ -1276,6 +1321,15 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   />
                   鳴きなし
                 </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMatchLength((m) => (m === 'tonpuu' ? 'hanchan' : 'tonpuu'))
+                  }
+                  className="px-2.5 py-1 rounded bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/60 text-amber-200 text-xs font-bold"
+                >
+                  形式: {matchLength === 'tonpuu' ? '東風戦' : '東南戦'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
@@ -1430,13 +1484,26 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       参加中: {participants.length}人 / 4人（CPU {4 - participants.length}体）
                     </span>
                     {isOnlineHost ? (
-                      <button
-                        type="button"
-                        onClick={handleStartOnlineMatch}
-                        className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow"
-                      >
-                        このメンバーで対局開始（空席はCPU補充）
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMatchLength((m) =>
+                              m === 'tonpuu' ? 'hanchan' : 'tonpuu'
+                            )
+                          }
+                          className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-300/60 text-amber-200 font-bold text-xs"
+                        >
+                          {matchLength === 'tonpuu' ? '東風戦' : '東南戦'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleStartOnlineMatch}
+                          className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow"
+                        >
+                          このメンバーで対局開始（空席はCPU補充）
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-amber-300 font-bold">
                         ホスト（{participants[0]?.name ?? '東家'}）が対局を開始するのを待っています…
@@ -1462,6 +1529,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const kami = match.players[kamiSeat]; // 左
   const remainingDraws = Math.max(0, match.deadWallEndIndex - match.wallIndex);
   const lastDiscardUid = match.lastDiscard?.tile.uid;
+  const roundWindLabel = match.roundWind === 28 ? '南' : '東';
+  const matchLengthLabel =
+    (match.matchLength ?? 'tonpuu') === 'hanchan' ? '東南戦' : '東風戦';
 
   const sortedStandings = [...match.players].sort((a, b) => b.score - a.score);
   const humanRank = sortedStandings.findIndex((p) => p.seat === mySeat) + 1;
@@ -1483,7 +1553,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       <div className="min-h-9 shrink-0 flex flex-wrap items-center justify-between gap-1.5 bg-white border border-stone-300 rounded-lg px-2 sm:px-3 py-1 shadow-sm text-[11px] sm:text-xs">
         <div className="flex items-center gap-2 tabular-nums">
           <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
-            東{match.kyoku}局 {match.honba}本場
+            {matchLengthLabel} {roundWindLabel}{match.kyoku}局 {match.honba}本場
           </span>
           {onlineRoom && (
             <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px]">
@@ -1822,7 +1892,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
                 <div className="border-y border-[#2c3038] py-0.5 sm:py-1.5 space-y-0.5 sm:space-y-1">
                   <p className="text-[10px] sm:text-xs font-bold text-[#e0b868]">
-                    東{match.kyoku}局 {match.honba}本場
+                    {roundWindLabel}{match.kyoku}局 {match.honba}本場
                   </p>
                   <div className="flex items-center justify-center gap-1 sm:gap-1.5">
                     <span className="text-[9px] sm:text-[10px] text-[#d1d5db]">
@@ -2270,7 +2340,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             <div className="w-full max-w-xl bg-[#1a1c20] border-2 border-[#e0b868] p-5 space-y-4">
               <div className="flex items-center gap-2 text-[#e0b868] font-bold text-lg">
                 <Trophy className="w-5 h-5" />
-                <span>東風戦 終局 — 第{humanRank}位</span>
+                <span>{matchLengthLabel} 終局 — 第{humanRank}位</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
                 {sortedStandings.map((p, idx) => (
