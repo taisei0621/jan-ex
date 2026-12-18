@@ -24,8 +24,11 @@ import {
   chooseWashizuCpuDiscard,
   evaluateWashizuWin,
   executeCall,
+  executeSelfAnkan,
+  executeSelfKakan,
   executeWashizuDiscard,
   finishRiipaiPrep,
+  getAvailableSelfKans,
   getWashizuPlayerWaits,
   getWashizuSeatWindLabel,
   initWashizuMatch,
@@ -241,15 +244,21 @@ const MeldStrip: React.FC<{
             isTop ? 'flex-row-reverse' : ''
           }`}
         >
-          {m.tiles.map((t) => (
-            <div key={t.uid} className={isTop ? 'rotate-180' : ''}>
-              <MahjongTile
-                tile={t}
-                size={size}
-                isYoko={t.uid === m.calledTileUid}
-              />
-            </div>
-          ))}
+          {m.tiles.map((t, tIdx) => {
+            const tileToRender =
+              m.type === 'ankan' && (tIdx === 0 || tIdx === 3)
+                ? { ...t, isBack: true }
+                : t;
+            return (
+              <div key={t.uid} className={isTop ? 'rotate-180' : ''}>
+                <MahjongTile
+                  tile={tileToRender}
+                  size={size}
+                  isYoko={m.type !== 'ankan' && t.uid === m.calledTileUid}
+                />
+              </div>
+            );
+          })}
         </div>
       ))}
     </div>
@@ -313,6 +322,18 @@ function applyOnlinePlayerAction(
         return prev;
       }
       return executeCall(prev, seat, 'daiminkan', undefined, action.autoSort);
+    }
+    case 'ankan': {
+      if (prev.phase !== 'player_action' || prev.currentTurnSeat !== seat) {
+        return prev;
+      }
+      return executeSelfAnkan(prev, seat, action.typeId, action.autoSort);
+    }
+    case 'kakan': {
+      if (prev.phase !== 'player_action' || prev.currentTurnSeat !== seat) {
+        return prev;
+      }
+      return executeSelfKakan(prev, seat, action.tileUid, action.autoSort);
     }
     case 'chi': {
       if (prev.phase !== 'call_prompt' || (prev.callPromptSeat ?? 0) !== seat) {
@@ -538,7 +559,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           playerName: match.players[s].name,
           actionLabel,
           tileName: TILE_NAMES[latest.tiles[0].typeId],
-          kind: latest.type === 'daiminkan' ? 'kan' : latest.type,
+          kind:
+            latest.type === 'daiminkan' ||
+            latest.type === 'ankan' ||
+            latest.type === 'kakan'
+              ? 'kan'
+              : latest.type,
         });
         return;
       }
@@ -560,6 +586,21 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       senderId: onlineRoom.clientId,
     });
   }, [onlineRoom, isOnlineHost, match]);
+
+  const activeDoraIndicators = useMemo(
+    () =>
+      match
+        ? match.doraIndicators?.length
+          ? match.doraIndicators
+          : [{ uid: 'd0', typeId: match.doraIndicator }]
+        : [],
+    [match]
+  );
+
+  const doraTileIds = useMemo(
+    () => new Set(activeDoraIndicators.map((ind) => getDoraFromIndicator(ind.typeId))),
+    [activeDoraIndicators]
+  );
 
   const doraTileId = useMemo(
     () => (match ? getDoraFromIndicator(match.doraIndicator) : 0),
@@ -880,13 +921,27 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       return false;
     }
     const human = match.players[mySeat];
-    if (human.melds.length > 0 || human.isRiichi || human.score < 1000) return false;
+    if (
+      !human.melds.every((m) => m.type === 'ankan') ||
+      human.isRiichi ||
+      human.score < 1000
+    ) {
+      return false;
+    }
     const all14 = [...human.hand, match.currentTsumo];
     return all14.some((c) => {
       const rem13 = all14.filter((t) => t.uid !== c.uid);
-      return getWashizuPlayerWaits(rem13, 0).length > 0;
+      return getWashizuPlayerWaits(rem13, human.melds.length).length > 0;
     });
   }, [match, mySeat]);
+
+  const availableSelfKans = useMemo(
+    () =>
+      match
+        ? getAvailableSelfKans(match, mySeat)
+        : { ankanTypeIds: [], kakanTiles: [] },
+    [match, mySeat]
+  );
 
   const handleJoinOnlineRoom = useCallback(() => {
     const pass = onlinePassphrase.trim();
@@ -1678,6 +1733,34 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
       {/* === 1画面完結 麻雀卓 (木枠 #6b4423 + ラシャ #146c3f) === */}
       <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
+        {/* 左上：ドラ表示牌パネル（透明牌/黒牌の区別＋槓ドラ増加を一覧表示） */}
+        <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-20 bg-[#14171a]/90 border border-[#e0b868]/60 rounded-lg px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[9px] sm:text-[10px] font-bold text-[#e0b868]">
+              ドラ表示牌
+            </span>
+            <span className="text-[9px] sm:text-[10px] font-bold text-stone-300">
+              ドラ: {activeDoraIndicators.map((ind) => TILE_NAMES[getDoraFromIndicator(ind.typeId)]).join('・')}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            {activeDoraIndicators.map((ind, idx) => (
+              <div key={`${ind.uid}-${idx}`} className="flex flex-col items-center gap-0.5">
+                <MahjongTile tile={ind} size="xxs" isDora />
+                <span
+                  className={`px-1 rounded text-[8px] sm:text-[9px] font-black leading-tight ${
+                    ind.isGlass
+                      ? 'bg-cyan-500/30 text-cyan-200 border border-cyan-300/50'
+                      : 'bg-stone-900 text-amber-300 border border-amber-400/70'
+                  }`}
+                >
+                  {ind.isGlass ? '透' : '黒'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* 理牌タイムオーバーレイ */}
         {match.phase === 'riipai_prep' && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none bg-slate-950/90 border-2 border-amber-400 rounded-xl px-6 py-3 shadow-2xl text-center space-y-1">
@@ -1859,12 +1942,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   <p className="text-[10px] sm:text-xs font-bold text-[#e0b868]">
                     {roundWindLabel}{match.kyoku}局 {match.honba}本場
                   </p>
-                  <div className="flex items-center justify-center gap-1 sm:gap-1.5">
-                    <span className="text-[9px] sm:text-[10px] text-[#d1d5db]">
-                      ドラ <strong className="text-[#f7f5eb]">{TILE_NAMES[doraTileId]}</strong>
-                    </span>
-                    <MahjongTile tile={{ typeId: match.doraIndicator }} size="xxs" isDora />
-                  </div>
+                  <p className="text-[9px] sm:text-[10px] text-[#d1d5db]">
+                    ドラ {activeDoraIndicators.length}枚 ({TILE_NAMES[doraTileId]}等)
+                  </p>
                   <p className="text-[9px] sm:text-[10px] text-[#b32424] font-bold h-3 sm:h-3.5">
                     {match.riichiSticks > 0 ? `供託 ${match.riichiSticks}本` : ''}
                   </p>
@@ -2020,11 +2100,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
         )}
 
-        {/* 大きな立直・ツモ フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
+        {/* 大きな立直・ツモ・暗槓・加槓 フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
         {!isCallPrompt &&
           match.phase === 'player_action' &&
           match.currentTurnSeat === mySeat &&
-          (canDeclareRiichiNow || Boolean(humanTsumoWin)) && (
+          (canDeclareRiichiNow ||
+            Boolean(humanTsumoWin) ||
+            availableSelfKans.ankanTypeIds.length > 0 ||
+            availableSelfKans.kakanTiles.length > 0) && (
             <div className="absolute bottom-[88px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-[96%]">
               {canDeclareRiichiNow && (
                 <button
@@ -2039,6 +2122,36 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   {riichiArmed ? '立直宣言中（切る牌を選択 / クリックで取消）' : '立直 (リーチ)'}
                 </button>
               )}
+
+              {availableSelfKans.ankanTypeIds.map((tid) => (
+                <button
+                  key={`ankan-${tid}`}
+                  type="button"
+                  onClick={() => {
+                    setRiichiArmed(false);
+                    setSelectedUid(null);
+                    dispatchPlayerAction({ kind: 'ankan', typeId: tid, autoSort });
+                  }}
+                  className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 border-2 border-indigo-300 text-white font-black text-sm shadow-lg"
+                >
+                  暗槓 ({TILE_NAMES[tid]})
+                </button>
+              ))}
+
+              {availableSelfKans.kakanTiles.map((kt) => (
+                <button
+                  key={`kakan-${kt.uid}`}
+                  type="button"
+                  onClick={() => {
+                    setRiichiArmed(false);
+                    setSelectedUid(null);
+                    dispatchPlayerAction({ kind: 'kakan', tileUid: kt.uid, autoSort });
+                  }}
+                  className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 border-2 border-indigo-300 text-white font-black text-sm shadow-lg"
+                >
+                  加槓 ({TILE_NAMES[kt.typeId]})
+                </button>
+              ))}
 
               {humanTsumoWin && (
                 <button
@@ -2117,7 +2230,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                     <MahjongTile
                       tile={tile}
                       size="md"
-                      isDora={tile.typeId === doraTileId}
+                      isDora={doraTileIds.has(tile.typeId)}
                       selected={selectedUid === tile.uid || moveSourceUid === tile.uid}
                       disabled={
                         !isMoveInteractive &&
@@ -2151,7 +2264,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                     tile={match.currentTsumo}
                     size="md"
                     isTsumo
-                    isDora={match.currentTsumo.typeId === doraTileId}
+                    isDora={doraTileIds.has(match.currentTsumo.typeId)}
                     selected={
                       selectedUid === match.currentTsumo.uid ||
                       moveSourceUid === match.currentTsumo.uid
@@ -2212,6 +2325,25 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       </span>
                     ))}
                   </div>
+
+                  {match.players[match.roundResult.agari.winnerSeat].isRiichi &&
+                    (match.uraDoraIndicators?.length ?? 0) > 0 && (
+                      <div className="bg-[#14161a] border border-[#323640] p-2 flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold text-amber-300">
+                          裏ドラ表示牌:
+                        </span>
+                        {match.uraDoraIndicators
+                          .slice(0, activeDoraIndicators.length)
+                          .map((ind, idx) => (
+                            <div key={`${ind.uid}-${idx}`} className="flex items-center gap-1">
+                              <MahjongTile tile={ind} size="xxs" isDora />
+                              <span className="text-[10px] text-stone-300">
+                                ({ind.isGlass ? '透' : '黒'})
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
                 </>
               ) : (
                 <div className="text-[#e0b868] font-bold text-base">

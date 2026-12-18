@@ -1,4 +1,5 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase';
+import { TileTypeId } from '@/types/mahjong';
 import { ChiOption, SeatIndex, WashizuMatchState } from '@/engine/washizuMatchEngine';
 
 export interface RoomParticipant {
@@ -19,6 +20,8 @@ export type OnlinePlayerAction =
   | { kind: 'ron' }
   | { kind: 'pon'; autoSort: boolean }
   | { kind: 'daiminkan'; autoSort: boolean }
+  | { kind: 'ankan'; typeId: TileTypeId; autoSort: boolean }
+  | { kind: 'kakan'; tileUid: string; autoSort: boolean }
   | { kind: 'chi'; option: ChiOption; autoSort: boolean }
   | { kind: 'skip_call'; noCall: boolean }
   | { kind: 'reorder'; fromUid: string; toUid: string }

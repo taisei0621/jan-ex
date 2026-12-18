@@ -18,7 +18,7 @@ export type SeatIndex = 0 | 1 | 2 | 3; // 0: あなた, 1: 下家(CPU), 2: 対�
 
 export type MatchLength = 'tonpuu' | 'hanchan';
 
-export type MeldType = 'pon' | 'chi' | 'daiminkan';
+export type MeldType = 'pon' | 'chi' | 'daiminkan' | 'ankan' | 'kakan';
 
 export interface Meld {
   type: MeldType;
@@ -48,6 +48,8 @@ export interface WashizuPlayerState {
   melds: Meld[]; // ポン・チー・カンの副露面子
   discards: { tile: TileInstance; isRiichiDeclare?: boolean }[];
   isRiichi: boolean;
+  isDoubleRiichi?: boolean;
+  isIppatsuEligible?: boolean;
   riichiTurn: number | null;
   deceptiveOrder?: boolean; // CPUが黒牌位置をずらして理牌しているか
 }
@@ -75,7 +77,13 @@ export interface WashizuMatchState {
   wall: TileInstance[];
   wallIndex: number;
   deadWallEndIndex: number;
-  doraIndicator: TileTypeId;
+  doraIndicator: TileTypeId; // 後方互換用（先頭表ドラ表示牌のtypeId）
+  doraIndicators: TileInstance[]; // 表ドラ表示牌（透明牌/黒牌情報付き、カンで増加）
+  uraDoraIndicators: TileInstance[]; // 裏ドラ表示牌候補（5枚）
+  kanCount: number; // 発生したカンの回数 (0..4)
+  isFirstTurnNoCall: boolean; // 天和・地和・ダブル立直判定用
+  isRinshanTurn: boolean; // 嶺上開花判定用
+  pendingChankan?: { callerSeat: SeatIndex; addedTile: TileInstance } | null; // 槍槓判定用
   currentTurnSeat: SeatIndex;
   currentTsumo: TileInstance | null; // 鳴き直後は null（打牌待ち）
   lastDiscard: { seat: SeatIndex; tile: TileInstance } | null;
@@ -235,11 +243,14 @@ export function setupWashizuRound(params: {
     ? createSeededRng(`${params.seed}-w${params.roundWind}-k${params.kyoku}-h${params.honba}`)
     : Math.random;
   const wall = shuffleWall(createWashizuDeck(true), rng);
-  const doraIndicator = wall[0].typeId;
-  let idx = 1;
+  // 王牌14枚: [122..126]=表ドラ表示牌(5枚), [127..131]=裏ドラ表示牌(5枚), [132..135]=嶺上牌(4枚)
+  const deadWallEndIndex = wall.length - 14;
+  const doraIndicators = [wall[deadWallEndIndex]];
+  const uraDoraIndicators = wall.slice(deadWallEndIndex + 5, deadWallEndIndex + 10);
+  const doraIndicator = doraIndicators[0].typeId;
 
-  const nextPlayers = params.players.map((p, idx): WashizuPlayerState => {
-    const rawSlice = wall.slice(idx * 13 + 1, (idx + 1) * 13 + 1);
+  const nextPlayers = params.players.map((p, pIdx): WashizuPlayerState => {
+    const rawSlice = wall.slice(pIdx * 13, (pIdx + 1) * 13);
     let hand = sortTiles(rawSlice);
     let deceptiveOrder = false;
 
@@ -260,6 +271,8 @@ export function setupWashizuRound(params: {
       melds: [],
       discards: [],
       isRiichi: false,
+      isDoubleRiichi: false,
+      isIppatsuEligible: false,
       riichiTurn: null,
       deceptiveOrder,
     };
@@ -269,10 +282,8 @@ export function setupWashizuRound(params: {
     WashizuPlayerState,
     WashizuPlayerState
   ];
-  idx = 1 + 4 * 13;
-
-  const firstTsumo = wall[idx++];
-  const deadWallEndIndex = wall.length - 14;
+  const idx = 4 * 13;
+  const firstTsumo = wall[idx];
 
   return {
     roundWind: params.roundWind,
@@ -282,9 +293,15 @@ export function setupWashizuRound(params: {
     dealerSeat: params.dealerSeat,
     players: nextPlayers,
     wall,
-    wallIndex: idx,
+    wallIndex: idx + 1,
     deadWallEndIndex,
     doraIndicator,
+    doraIndicators,
+    uraDoraIndicators,
+    kanCount: 0,
+    isFirstTurnNoCall: true,
+    isRinshanTurn: false,
+    pendingChankan: null,
     currentTurnSeat: params.dealerSeat,
     currentTsumo: firstTsumo,
     lastDiscard: null,
@@ -433,19 +450,54 @@ export function evaluateWashizuWin(
 ): ScoreResult | null {
   const player = state.players[seat];
   const melds = player.melds;
-  const isMenzen = melds.length === 0;
+  const isMenzen = melds.every((m) => m.type === 'ankan');
   const handWithWin = [...player.hand, winningTile];
   const expectedSize = 14 - melds.length * 3;
   if (handWithWin.length !== expectedSize) return null;
 
   const isParent = seat === state.dealerSeat;
   const seatWind = getWashizuSeatWind(seat, state.dealerSeat);
-  const doraTileId = getDoraFromIndicator(state.doraIndicator);
+  const activeDoraIndicators = state.doraIndicators?.length
+    ? state.doraIndicators
+    : [{ uid: 'compat-dora', typeId: state.doraIndicator }];
+  const activeUraIndicators = player.isRiichi
+    ? (state.uraDoraIndicators ?? []).slice(0, activeDoraIndicators.length)
+    : [];
 
   const allTiles = [...handWithWin, ...melds.flatMap((m) => m.tiles)];
   const allCounts = toCountArray(allTiles);
   const redCount = allTiles.filter((t) => t.isRed).length;
-  const doraCount = allCounts[doraTileId] || 0;
+  const doraCount = activeDoraIndicators.reduce(
+    (sum, ind) => sum + (allCounts[getDoraFromIndicator(ind.typeId)] || 0),
+    0
+  );
+  const uraDoraCount = activeUraIndicators.reduce(
+    (sum, ind) => sum + (allCounts[getDoraFromIndicator(ind.typeId)] || 0),
+    0
+  );
+
+  const kanMeldCount = melds.filter(
+    (m) => m.type === 'daiminkan' || m.type === 'ankan' || m.type === 'kakan'
+  ).length;
+  const ankanCount = melds.filter((m) => m.type === 'ankan').length;
+  const isTenhou =
+    isParent &&
+    isTsumo &&
+    !player.isRiichi &&
+    Boolean(state.isFirstTurnNoCall) &&
+    player.discards.length === 0;
+  const isChiihou =
+    !isParent &&
+    isTsumo &&
+    !player.isRiichi &&
+    Boolean(state.isFirstTurnNoCall) &&
+    player.discards.length === 0;
+  const isHaitei =
+    isTsumo && !state.isRinshanTurn && state.wallIndex >= state.deadWallEndIndex;
+  const isHoutei =
+    !isTsumo && !state.pendingChankan && state.wallIndex >= state.deadWallEndIndex;
+  const isRinshan = isTsumo && Boolean(state.isRinshanTurn);
+  const isChankan = !isTsumo && Boolean(state.pendingChankan);
 
   const presentIds: TileTypeId[] = [];
   for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
@@ -469,7 +521,7 @@ export function evaluateWashizuWin(
   };
 
   // 国士無双（メンゼンのみ）
-  if (isMenzen) {
+  if (isMenzen && melds.length === 0) {
     const yaochuList = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
     const hasAllYaochu = yaochuList.every((id) => handCounts[id] >= 1);
     const onlyYaochu = presentIds.every((id) => yaochuList.includes(id));
@@ -477,7 +529,7 @@ export function evaluateWashizuWin(
       const beforeCounts = [...handCounts];
       beforeCounts[winningTile.typeId]--;
       const is13Wait = yaochuList.every((id) => beforeCounts[id] === 1);
-      const yakumanCount = is13Wait ? 2 : 1;
+      let yakumanCount = is13Wait ? 2 : 1;
       const yaku: YakuResult[] = [
         {
           name: is13Wait ? '国士無双十三面待ち' : '国士無双',
@@ -485,6 +537,13 @@ export function evaluateWashizuWin(
           isYakuman: true,
         },
       ];
+      if (isTenhou) {
+        yaku.push({ name: '天和', han: 13, isYakuman: true });
+        yakumanCount++;
+      } else if (isChiihou) {
+        yaku.push({ name: '地和', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
       const { points, rankName } = calcAgariPayments(
         yakumanCount * 13,
         0,
@@ -504,8 +563,8 @@ export function evaluateWashizuWin(
     }
   }
 
-  // 七対子（メンゼンのみ）
-  if (isMenzen) {
+  // 七対子（メンゼンのみ・副露なし）
+  if (melds.length === 0) {
     let pairs = 0;
     for (let i = 0; i < TOTAL_TILE_TYPES; i++) {
       if (handCounts[i] === 2) pairs++;
@@ -515,25 +574,52 @@ export function evaluateWashizuWin(
       }
     }
     if (pairs === 7) {
-      const yaku: YakuResult[] = [{ name: '七対子', han: 2 }];
-      if (player.isRiichi) yaku.unshift({ name: '立直', han: 1 });
-      if (isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
-      if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
-      if (suits.size === 1 && hasHonors) yaku.push({ name: '混一色', han: 3 });
-      if (suits.size === 1 && !hasHonors) yaku.push({ name: '清一色', han: 6 });
-      if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
-      if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
-      const totalHan = yaku.reduce((s, y) => s + y.han, 0);
-      const { points, rankName } = calcAgariPayments(totalHan, 25, 0, isParent, isTsumo);
-      considerCandidate({
-        isAgari: true,
-        substitutedTile: winningTile.typeId,
-        yaku,
-        totalHan,
-        fu: 25,
-        points,
-        rankName,
-      });
+      if (isTenhou || isChiihou) {
+        const yaku: YakuResult[] = [
+          { name: isTenhou ? '天和' : '地和', han: 13, isYakuman: true },
+        ];
+        const { points, rankName } = calcAgariPayments(13, 0, 1, isParent, isTsumo);
+        considerCandidate({
+          isAgari: true,
+          substitutedTile: winningTile.typeId,
+          yaku,
+          totalHan: 13,
+          fu: 0,
+          points,
+          rankName,
+        });
+      } else {
+        const yaku: YakuResult[] = [{ name: '七対子', han: 2 }];
+        if (player.isRiichi) {
+          yaku.unshift({
+            name: player.isDoubleRiichi ? 'ダブル立直' : '立直',
+            han: player.isDoubleRiichi ? 2 : 1,
+          });
+        }
+        if (player.isRiichi && player.isIppatsuEligible) {
+          yaku.push({ name: '一発', han: 1 });
+        }
+        if (isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
+        if (isHaitei) yaku.push({ name: '海底撈月', han: 1 });
+        if (isHoutei) yaku.push({ name: '河底撈魚', han: 1 });
+        if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
+        if (suits.size === 1 && hasHonors) yaku.push({ name: '混一色', han: 3 });
+        if (suits.size === 1 && !hasHonors) yaku.push({ name: '清一色', han: 6 });
+        if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
+        if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
+        if (uraDoraCount > 0) yaku.push({ name: '裏ドラ', han: uraDoraCount });
+        const totalHan = yaku.reduce((s, y) => s + y.han, 0);
+        const { points, rankName } = calcAgariPayments(totalHan, 25, 0, isParent, isTsumo);
+        considerCandidate({
+          isAgari: true,
+          substitutedTile: winningTile.typeId,
+          yaku,
+          totalHan,
+          fu: 25,
+          points,
+          rankName,
+        });
+      }
     }
   }
 
@@ -594,17 +680,29 @@ export function evaluateWashizuWin(
         }
       }
 
-      // ロン時のシャンポン待ち刻子は明刻扱い
-      const concealedKoutsuCount = dec.mentsu.filter((m, idx) => {
+      // ロン時のシャンポン待ち刻子は明刻扱い（暗槓も暗刻数に含む）
+      const decConcealedKoutsu = dec.mentsu.filter((m, idx) => {
         if (m.type !== 'koutsu') return false;
         if (!isTsumo && interp.target === idx) return false;
         return true;
       }).length;
+      const concealedKoutsuCount = decConcealedKoutsu + ankanCount;
 
       const yaku: YakuResult[] = [];
       let yakumanCount = 0;
 
       // 役満チェック
+      if (isTenhou) {
+        yaku.push({ name: '天和', han: 13, isYakuman: true });
+        yakumanCount++;
+      } else if (isChiihou) {
+        yaku.push({ name: '地和', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
+      if (kanMeldCount === 4) {
+        yaku.push({ name: '四槓子', han: 13, isYakuman: true });
+        yakumanCount++;
+      }
       if (isMenzen && concealedKoutsuCount === 4) {
         if (waitType === 'tanki') {
           yaku.push({ name: '四暗刻単騎', han: 26, isYakuman: true });
@@ -667,8 +765,20 @@ export function evaluateWashizuWin(
       const isPinfu = isMenzen && shuntsuList.length === 4 && isNonYakuhaiHead && waitType === 'ryanmen';
 
       if (yakumanCount === 0) {
-        if (isMenzen && player.isRiichi) yaku.push({ name: '立直', han: 1 });
+        if (isMenzen && player.isRiichi) {
+          yaku.push({
+            name: player.isDoubleRiichi ? 'ダブル立直' : '立直',
+            han: player.isDoubleRiichi ? 2 : 1,
+          });
+        }
+        if (isMenzen && player.isRiichi && player.isIppatsuEligible) {
+          yaku.push({ name: '一発', han: 1 });
+        }
         if (isMenzen && isTsumo) yaku.push({ name: '門前清自摸和', han: 1 });
+        if (isRinshan) yaku.push({ name: '嶺上開花', han: 1 });
+        if (isChankan) yaku.push({ name: '槍槓', han: 1 });
+        if (isHaitei) yaku.push({ name: '海底撈月', han: 1 });
+        if (isHoutei) yaku.push({ name: '河底撈魚', han: 1 });
         if (allTanyao) yaku.push({ name: '断幺九', han: 1 });
         if (isPinfu) yaku.push({ name: '平和', han: 1 });
 
@@ -737,6 +847,7 @@ export function evaluateWashizuWin(
 
         if (koutsuList.length === 4) yaku.push({ name: '対々和', han: 2 });
         if (concealedKoutsuCount >= 3) yaku.push({ name: '三暗刻', han: 2 });
+        if (kanMeldCount === 3) yaku.push({ name: '三槓子', han: 2 });
 
         // 三色同刻
         if (koutsuList.length >= 3) {
@@ -786,6 +897,7 @@ export function evaluateWashizuWin(
 
         if (doraCount > 0) yaku.push({ name: 'ドラ', han: doraCount });
         if (redCount > 0) yaku.push({ name: '赤ドラ', han: redCount });
+        if (uraDoraCount > 0) yaku.push({ name: '裏ドラ', han: uraDoraCount });
       }
 
       // 正式な符計算
@@ -823,7 +935,9 @@ export function evaluateWashizuWin(
           for (const m of melds) {
             if (m.type === 'pon') {
               fu += isYaochuhai(m.tiles[0].typeId) ? 4 : 2;
-            } else if (m.type === 'daiminkan') {
+            } else if (m.type === 'ankan') {
+              fu += isYaochuhai(m.tiles[0].typeId) ? 32 : 16;
+            } else if (m.type === 'daiminkan' || m.type === 'kakan') {
               fu += isYaochuhai(m.tiles[0].typeId) ? 16 : 8;
             }
           }
@@ -1193,6 +1307,242 @@ function arrangeMeldTiles(
 }
 
 /**
+ * 槓（大明槓・暗槓・加槓）後の嶺上ツモ＋新ドラめくりを実行する
+ */
+function drawRinshanAndOpenDora(
+  state: WashizuMatchState,
+  callerSeat: SeatIndex,
+  players: [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ]
+): WashizuMatchState {
+  if (state.kanCount >= 4 || state.wallIndex >= state.deadWallEndIndex) {
+    return applyWashizuRyuukyoku(state);
+  }
+  const nextKanCount = state.kanCount + 1;
+  // 王牌: [wall.length - 14 .. wall.length - 10] が表ドラ(5枚), [wall.length - 4 .. wall.length - 1] が嶺上(4枚)
+  const deadStart = state.wall.length - 14;
+  const rinshanTile = state.wall[state.wall.length - 4 + state.kanCount];
+  const newDoraTile = state.wall[deadStart + nextKanCount];
+  const nextDoraIndicators = newDoraTile
+    ? [...state.doraIndicators, newDoraTile]
+    : state.doraIndicators;
+
+  const clearedPlayers = players.map((p) => ({
+    ...p,
+    isIppatsuEligible: false,
+  })) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+
+  return {
+    ...state,
+    players: clearedPlayers,
+    deadWallEndIndex: state.deadWallEndIndex - 1,
+    doraIndicators: nextDoraIndicators,
+    doraIndicator: nextDoraIndicators[0].typeId,
+    kanCount: nextKanCount,
+    isFirstTurnNoCall: false,
+    isRinshanTurn: true,
+    pendingChankan: null,
+    currentTurnSeat: callerSeat,
+    currentTsumo: rinshanTile,
+    lastDiscard: null,
+    humanCalls: null,
+    callPromptSeat: null,
+    pendingCallSeats: [],
+    phase: clearedPlayers[callerSeat].isHuman ? 'player_action' : 'cpu_thinking',
+  };
+}
+
+/**
+ * 自分のツモ番で実行可能な暗槓・加槓一覧を返す
+ */
+export function getAvailableSelfKans(
+  state: WashizuMatchState,
+  seat: SeatIndex
+): { ankanTypeIds: TileTypeId[]; kakanTiles: TileInstance[] } {
+  if (
+    state.phase !== 'player_action' ||
+    state.currentTurnSeat !== seat ||
+    state.kanCount >= 4 ||
+    state.wallIndex >= state.deadWallEndIndex
+  ) {
+    return { ankanTypeIds: [], kakanTiles: [] };
+  }
+  const player = state.players[seat];
+  if (player.isRiichi) {
+    return { ankanTypeIds: [], kakanTiles: [] };
+  }
+
+  const allTiles = state.currentTsumo
+    ? [...player.hand, state.currentTsumo]
+    : [...player.hand];
+  const counts = toCountArray(allTiles);
+
+  const ankanTypeIds: TileTypeId[] = [];
+  for (let t = 0; t < TOTAL_TILE_TYPES; t++) {
+    if (counts[t] === 4) ankanTypeIds.push(t);
+  }
+
+  const ponTypeIds = new Set(
+    player.melds.filter((m) => m.type === 'pon').map((m) => m.tiles[0].typeId)
+  );
+  const kakanTiles = allTiles.filter((t) => ponTypeIds.has(t.typeId));
+
+  return { ankanTypeIds, kakanTiles };
+}
+
+/**
+ * 暗槓を実行する（新ドラめくり＋嶺上ツモ）
+ */
+export function executeSelfAnkan(
+  state: WashizuMatchState,
+  seat: SeatIndex,
+  typeId: TileTypeId,
+  autoSort = true
+): WashizuMatchState {
+  if (state.kanCount >= 4 || state.wallIndex >= state.deadWallEndIndex) return state;
+  const player = state.players[seat];
+  const allTiles = state.currentTsumo
+    ? [...player.hand, state.currentTsumo]
+    : [...player.hand];
+  const ankanTiles = allTiles.filter((t) => t.typeId === typeId);
+  if (ankanTiles.length !== 4) return state;
+
+  const usedSet = new Set(ankanTiles.map((t) => t.uid));
+  const nextHand = arrangeHandAfterAction(
+    allTiles.filter((t) => !usedSet.has(t.uid)),
+    player.isHuman ? autoSort : true,
+    player.deceptiveOrder
+  );
+
+  const newMeld: Meld = {
+    type: 'ankan',
+    tiles: sortTiles(ankanTiles),
+    calledFromSeat: seat,
+    calledTileUid: ankanTiles[0].uid,
+  };
+
+  const nextPlayers = state.players.map((p, idx) =>
+    idx === seat ? { ...p, hand: nextHand, melds: [...p.melds, newMeld] } : p
+  ) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+
+  return drawRinshanAndOpenDora(state, seat, nextPlayers);
+}
+
+/**
+ * 加槓を実行する（槍槓ロン判定を行い、誰もロンしなければ新ドラ＋嶺上ツモ）
+ */
+export function executeSelfKakan(
+  state: WashizuMatchState,
+  seat: SeatIndex,
+  tileUid: string,
+  autoSort = true
+): WashizuMatchState {
+  if (state.kanCount >= 4 || state.wallIndex >= state.deadWallEndIndex) return state;
+  const player = state.players[seat];
+  const allTiles = state.currentTsumo
+    ? [...player.hand, state.currentTsumo]
+    : [...player.hand];
+  const addedTile = allTiles.find((t) => t.uid === tileUid);
+  if (!addedTile) return state;
+
+  const ponIdx = player.melds.findIndex(
+    (m) => m.type === 'pon' && m.tiles[0].typeId === addedTile.typeId
+  );
+  if (ponIdx === -1) return state;
+
+  const nextHand = arrangeHandAfterAction(
+    allTiles.filter((t) => t.uid !== tileUid),
+    player.isHuman ? autoSort : true,
+    player.deceptiveOrder
+  );
+
+  const targetMeld = player.melds[ponIdx];
+  const upgradedMeld: Meld = {
+    ...targetMeld,
+    type: 'kakan',
+    tiles: [...targetMeld.tiles, addedTile],
+  };
+
+  const nextPlayers = state.players.map((p, idx) =>
+    idx === seat
+      ? {
+          ...p,
+          hand: nextHand,
+          melds: p.melds.map((m, i) => (i === ponIdx ? upgradedMeld : m)),
+        }
+      : { ...p, isIppatsuEligible: false }
+  ) as unknown as [
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState,
+    WashizuPlayerState
+  ];
+
+  const baseAfterKakan: WashizuMatchState = {
+    ...state,
+    players: nextPlayers,
+    currentTsumo: null,
+    lastDiscard: { seat, tile: addedTile },
+    isFirstTurnNoCall: false,
+    pendingChankan: { callerSeat: seat, addedTile },
+  };
+
+  // 槍槓ロンチェック（人間優先）
+  const ronHumanSeats: SeatIndex[] = [];
+  for (let offset = 1; offset <= 3; offset++) {
+    const checkSeat = ((seat + offset) % 4) as SeatIndex;
+    const target = baseAfterKakan.players[checkSeat];
+    if (!target.isHuman) continue;
+    const ronScore = evaluateWashizuWin(baseAfterKakan, checkSeat, addedTile, false);
+    if (ronScore) ronHumanSeats.push(checkSeat);
+  }
+
+  if (ronHumanSeats.length > 0) {
+    const firstSeat = ronHumanSeats[0];
+    const ronScore = evaluateWashizuWin(baseAfterKakan, firstSeat, addedTile, false);
+    return {
+      ...baseAfterKakan,
+      humanCalls: {
+        canRon: ronScore,
+        canPon: false,
+        canDaiminkan: false,
+        chiOptions: [],
+      },
+      callPromptSeat: firstSeat,
+      pendingCallSeats: ronHumanSeats.slice(1),
+      phase: 'call_prompt',
+    };
+  }
+
+  // CPU 槍槓チェック
+  for (let offset = 1; offset <= 3; offset++) {
+    const checkSeat = ((seat + offset) % 4) as SeatIndex;
+    const target = baseAfterKakan.players[checkSeat];
+    if (target.isHuman) continue;
+    const ronScore = evaluateWashizuWin(baseAfterKakan, checkSeat, addedTile, false);
+    if (ronScore && (target.isRiichi || ronScore.points >= 5200)) {
+      return applyWashizuAgari(baseAfterKakan, checkSeat, seat, addedTile, ronScore);
+    }
+  }
+
+  return drawRinshanAndOpenDora(baseAfterKakan, seat, nextPlayers);
+}
+
+/**
  * ポン・チー・大明槓を実行する
  */
 export function executeCall(
@@ -1212,6 +1562,7 @@ export function executeCall(
       .filter((t) => t.typeId === calledTile.typeId)
       .slice(0, 2);
   } else if (callType === 'daiminkan') {
+    if (state.kanCount >= 4) return state;
     usedHandTiles = caller.hand
       .filter((t) => t.typeId === calledTile.typeId)
       .slice(0, 3);
@@ -1241,15 +1592,16 @@ export function executeCall(
     calledTileUid: calledTile.uid,
   };
 
-  // 鳴かれた牌を元の河から取り除く（見た目も雀魂準拠）
+  // 鳴かれた牌を元の河から取り除き、全員の一発権を消滅させる
   const nextPlayers = state.players.map((p, idx) => {
+    const cleared = { ...p, isIppatsuEligible: false };
     if (idx === callerSeat) {
-      return { ...p, hand: nextHand, melds: [...p.melds, newMeld] };
+      return { ...cleared, hand: nextHand, melds: [...p.melds, newMeld] };
     }
     if (idx === fromSeat) {
-      return { ...p, discards: p.discards.slice(0, -1) };
+      return { ...cleared, discards: p.discards.slice(0, -1) };
     }
-    return p;
+    return cleared;
   }) as unknown as [
     WashizuPlayerState,
     WashizuPlayerState,
@@ -1257,30 +1609,18 @@ export function executeCall(
     WashizuPlayerState
   ];
 
-  // 大明槓の場合は嶺上ツモを1枚引く
+  // 大明槓の場合は新ドラめくり＋嶺上ツモ
   if (callType === 'daiminkan') {
-    if (state.wallIndex >= state.deadWallEndIndex) {
-      return applyWashizuRyuukyoku(state);
-    }
-    const rinshan = state.wall[state.wallIndex];
-    return {
-      ...state,
-      players: nextPlayers,
-      wallIndex: state.wallIndex + 1,
-      currentTurnSeat: callerSeat,
-      currentTsumo: rinshan,
-      lastDiscard: null,
-      humanCalls: null,
-      callPromptSeat: null,
-      pendingCallSeats: [],
-      phase: nextPlayers[callerSeat].isHuman ? 'player_action' : 'cpu_thinking',
-    };
+    return drawRinshanAndOpenDora(state, callerSeat, nextPlayers);
   }
 
   // ポン・チー後はツモなしで打牌待ち
   return {
     ...state,
     players: nextPlayers,
+    isFirstTurnNoCall: false,
+    isRinshanTurn: false,
+    pendingChankan: null,
     currentTurnSeat: callerSeat,
     currentTsumo: null,
     lastDiscard: null,
@@ -1609,6 +1949,40 @@ export function skipHumanCall(
   const queue = state.pendingCallSeats ?? [];
   const { seat: discardSeat, tile: discarded } = state.lastDiscard;
 
+  // 槍槓ロン待ち中のスキップ処理
+  if (state.pendingChankan) {
+    for (let i = 0; i < queue.length; i++) {
+      const nextCheckSeat = queue[i];
+      const ronScore = evaluateWashizuWin(state, nextCheckSeat, discarded, false);
+      if (ronScore) {
+        return {
+          ...state,
+          humanCalls: {
+            canRon: ronScore,
+            canPon: false,
+            canDaiminkan: false,
+            chiOptions: [],
+          },
+          callPromptSeat: nextCheckSeat,
+          pendingCallSeats: queue.slice(i + 1),
+          phase: 'call_prompt',
+        };
+      }
+    }
+    // 人間全員が槍槓をスルー → CPU槍槓チェック後、嶺上ツモ＋新ドラめくり
+    const callerSeat = state.pendingChankan.callerSeat;
+    for (let offset = 1; offset <= 3; offset++) {
+      const checkSeat = ((callerSeat + offset) % 4) as SeatIndex;
+      const target = state.players[checkSeat];
+      if (target.isHuman) continue;
+      const ronScore = evaluateWashizuWin(state, checkSeat, discarded, false);
+      if (ronScore && (target.isRiichi || ronScore.points >= 5200)) {
+        return applyWashizuAgari(state, checkSeat, callerSeat, discarded, ronScore);
+      }
+    }
+    return drawRinshanAndOpenDora(state, callerSeat, state.players);
+  }
+
   for (let i = 0; i < queue.length; i++) {
     const nextCheckSeat = queue[i];
     const rawCalls = getAvailableCallsForPlayer(
@@ -1666,17 +2040,21 @@ export function executeWashizuDiscard(
   let nextScore = player.score;
   let nextRiichiSticks = state.riichiSticks;
   let nextIsRiichi = player.isRiichi;
+  let nextIsDoubleRiichi = Boolean(player.isDoubleRiichi);
+  let nextIsIppatsuEligible = false; // 自分が打牌したら一発権利は消滅（新規リーチ時のみtrue）
   let nextRiichiTurn = player.riichiTurn;
 
   if (
     declareRiichi &&
-    player.melds.length === 0 &&
+    player.melds.every((m) => m.type === 'ankan') &&
     !player.isRiichi &&
     player.score >= 1000
   ) {
     nextScore -= 1000;
     nextRiichiSticks += 1;
     nextIsRiichi = true;
+    nextIsDoubleRiichi = Boolean(state.isFirstTurnNoCall) && player.discards.length === 0;
+    nextIsIppatsuEligible = true;
     nextRiichiTurn = player.discards.length;
   }
 
@@ -1691,6 +2069,8 @@ export function executeWashizuDiscard(
             { tile: discarded, isRiichiDeclare: declareRiichi },
           ],
           isRiichi: nextIsRiichi,
+          isDoubleRiichi: nextIsDoubleRiichi,
+          isIppatsuEligible: nextIsIppatsuEligible,
           riichiTurn: nextRiichiTurn,
         }
       : p
@@ -1701,10 +2081,18 @@ export function executeWashizuDiscard(
     WashizuPlayerState
   ];
 
+  // 全員が1巡捨て終わったら isFirstTurnNoCall を終了
+  const stillFirstTurn =
+    Boolean(state.isFirstTurnNoCall) &&
+    !nextPlayers.every((p) => p.discards.length >= 1);
+
   const baseAfterDiscard: WashizuMatchState = {
     ...state,
     players: nextPlayers,
     riichiSticks: nextRiichiSticks,
+    isFirstTurnNoCall: stillFirstTurn,
+    isRinshanTurn: false,
+    pendingChankan: null,
     currentTsumo: null,
     lastDiscard: { seat, tile: discarded },
   };
@@ -1810,6 +2198,8 @@ export function advanceWashizuDraw(
   return {
     ...state,
     wallIndex: state.wallIndex + 1,
+    isRinshanTurn: false,
+    pendingChankan: null,
     currentTurnSeat: nextSeat,
     currentTsumo: nextTsumo,
     humanCalls: null,

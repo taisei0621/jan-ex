@@ -26,6 +26,7 @@ import {
   chooseWashizuCpuDiscard,
   evaluateWashizuWin,
   executeCall,
+  executeSelfAnkan,
   executeWashizuDiscard,
   finishRiipaiPrep,
   getAvailableCallsForPlayer,
@@ -373,6 +374,7 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     const childWinState = {
       ...match,
       dealerSeat: 0 as const,
+      isFirstTurnNoCall: false,
       doraIndicator: 27, // ドラ無関係牌
       players: match.players.map((p, idx) =>
         idx === 1
@@ -511,6 +513,113 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     expect(merged.roundsPlayed).toBe(8);
     expect(merged.wins).toBe(2);
     expect(merged.bestRoundPoints).toBe(8000);
+  });
+
+  it('暗槓でドラ表示牌が増え、嶺上開花・一発・ダブル立直・裏ドラ・海底・天和・三槓子/四槓子・槍槓が判定される', () => {
+    const base = initWashizuMatch('kan-yaku-test');
+    expect(base.doraIndicators).toHaveLength(1);
+
+    // 暗槓テスト: 0(1m)を4枚持つ状態を作る
+    const ankanReady = {
+      ...base,
+      currentTurnSeat: 0 as const,
+      currentTsumo: { uid: 'm1-4', typeId: 0 },
+      players: base.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              hand: makeTiles([0, 0, 0, 3, 4, 5, 10, 11, 12, 18, 19, 20, 31]),
+            }
+          : p
+      ) as typeof base.players,
+    };
+    const afterAnkan = executeSelfAnkan(ankanReady, 0, 0);
+    expect(afterAnkan.doraIndicators).toHaveLength(2);
+    expect(afterAnkan.kanCount).toBe(1);
+    expect(afterAnkan.isRinshanTurn).toBe(true);
+
+    // 嶺上開花 + 門前ツモ
+    const rinshanWin = evaluateWashizuWin(
+      afterAnkan,
+      0,
+      { uid: 'win-31', typeId: 31 },
+      true
+    );
+    expect(rinshanWin?.yaku.some((y) => y.name === '嶺上開花')).toBe(true);
+
+    // ダブル立直 + 一発 + 裏ドラ + 海底撈月
+    const riichiState = {
+      ...base,
+      wallIndex: base.deadWallEndIndex, // 海底
+      isFirstTurnNoCall: false,
+      isRinshanTurn: false,
+      doraIndicators: [{ uid: 'd1', typeId: 27 }],
+      uraDoraIndicators: [{ uid: 'u1', typeId: 1 }], // 表は2m(typeId=2)が裏ドラ
+      players: base.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              hand: makeTiles([2, 2, 2, 3, 4, 5, 10, 11, 12, 19, 20, 31, 31]),
+              isRiichi: true,
+              isDoubleRiichi: true,
+              isIppatsuEligible: true,
+            }
+          : p
+      ) as typeof base.players,
+    };
+    const fullYakuWin = evaluateWashizuWin(
+      riichiState,
+      0,
+      { uid: 'win-3s', typeId: 21 },
+      true
+    );
+    expect(fullYakuWin?.yaku.some((y) => y.name === 'ダブル立直')).toBe(true);
+    expect(fullYakuWin?.yaku.some((y) => y.name === '一発')).toBe(true);
+    expect(fullYakuWin?.yaku.some((y) => y.name === '海底撈月')).toBe(true);
+    expect(fullYakuWin?.yaku.some((y) => y.name === '裏ドラ' && y.han === 3)).toBe(true);
+
+    // 天和
+    const tenhouState = {
+      ...base,
+      isFirstTurnNoCall: true,
+      players: base.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              hand: makeTiles([0, 1, 2, 3, 4, 5, 10, 11, 12, 19, 20, 31, 31]),
+              discards: [],
+            }
+          : p
+      ) as typeof base.players,
+    };
+    const tenhouWin = evaluateWashizuWin(
+      tenhouState,
+      0,
+      { uid: 'win-tenhou', typeId: 21 },
+      true
+    );
+    expect(tenhouWin?.yaku.some((y) => y.name === '天和')).toBe(true);
+
+    // 槍槓
+    const chankanState = {
+      ...base,
+      pendingChankan: { callerSeat: 1 as const, addedTile: { uid: 'ck', typeId: 21 } },
+      players: base.players.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              hand: makeTiles([0, 1, 2, 3, 4, 5, 10, 11, 12, 19, 20, 31, 31]),
+            }
+          : p
+      ) as typeof base.players,
+    };
+    const chankanWin = evaluateWashizuWin(
+      chankanState,
+      0,
+      { uid: 'ck', typeId: 21 },
+      false
+    );
+    expect(chankanWin?.yaku.some((y) => y.name === '槍槓')).toBe(true);
   });
 });
 
