@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '雀EX (Jan-EX) | 異次元特殊ルール麻雀プラットフォーム',
+  title: '透雀（すけじゃん）| 透明牌麻雀',
   description:
-    '少牌マイティ、鷲巣麻雀、東天紅、マーチャオAルールなど特殊ルール特化型麻雀Webアプリ',
+    '全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。オンライン合言葉対戦・CPU戦対応の透明牌麻雀「透雀（すけじゃん）」。',
 };
 
 export default function RootLayout({

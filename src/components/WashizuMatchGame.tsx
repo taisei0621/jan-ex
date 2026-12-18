@@ -10,6 +10,7 @@ import {
   SkipForward,
   Play,
   History,
+  BarChart3,
   Maximize2,
   Minimize2,
   Users,
@@ -69,7 +70,9 @@ import {
 import { getSupabaseDiagnostics } from '@/lib/supabase';
 
 interface WashizuMatchGameProps {
-  onOpenPaifu?: (recordId: string) => void;
+  onOpenPaifu?: (recordId?: string) => void;
+  onOpenStats?: () => void;
+  onBackToTitle?: () => void;
 }
 
 function toVisibleOpponentTile(tile: WashizuPlayerState['hand'][number]) {
@@ -377,6 +380,8 @@ function applyOnlinePlayerAction(
 
 export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   onOpenPaifu,
+  onOpenStats,
+  onBackToTitle,
 }) => {
   const [match, setMatch] = useState<WashizuMatchState | null>(null);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
@@ -1350,10 +1355,47 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     return (
       <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee] flex items-center justify-center">
         <div className="w-full max-w-4xl space-y-4">
-          <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-6 sm:p-8 shadow-lg text-white space-y-6">
+          <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-5 sm:p-8 shadow-lg text-white space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {onBackToTitle ? (
+                <button
+                  type="button"
+                  onClick={onBackToTitle}
+                  className="px-3 py-1.5 rounded-lg bg-black/30 hover:bg-black/45 border border-white/20 text-xs font-bold text-stone-200 transition"
+                >
+                  ← タイトルへ
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2">
+                {onOpenPaifu && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPaifu()}
+                    className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <History className="w-3.5 h-3.5" /> 牌譜再生
+                  </button>
+                )}
+                {onOpenStats && (
+                  <button
+                    type="button"
+                    onClick={onOpenStats}
+                    className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" /> 戦績・データ
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="text-center space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                透明牌麻雀　4人麻雀（東風戦 / 東南戦）
+              <p className="text-[11px] tracking-[0.35em] text-amber-300 font-bold">
+                すけじゃん
+              </p>
+              <h2 className="text-2xl sm:text-4xl font-black tracking-wider">
+                透雀　ロビー（東風戦 / 東南戦）
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl mx-auto leading-relaxed">
                 全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
