@@ -110,8 +110,8 @@ const RotatedTile: React.FC<{
   const boxClass =
     tileSize === 'xxs'
       ? isSideways
-        ? 'w-[23px] h-[16px] mobile-land:w-[24px] mobile-land:h-[17px] sm:w-[34px] sm:h-[23px]'
-        : 'w-[16px] h-[23px] mobile-land:w-[17px] mobile-land:h-[24px] sm:w-[23px] sm:h-[34px]'
+        ? 'w-[23px] h-[16px] sm:w-[34px] sm:h-[23px]'
+        : 'w-[16px] h-[23px] sm:w-[23px] sm:h-[34px]'
       : isSideways
       ? 'w-7 h-5 sm:w-9 sm:h-7'
       : 'w-5 h-7 sm:w-7 sm:h-9';
@@ -160,8 +160,8 @@ const RiverGrid: React.FC<{
       <div
         className={`bg-black/20 border border-white/10 flex items-center justify-center text-[9px] sm:text-[10px] text-[#f7f5eb]/35 ${
           isVertical
-            ? 'h-[112px] mobile-land:!h-[106px] sm:h-[174px] w-[78px] mobile-land:!w-[84px] sm:w-[120px]'
-            : 'h-[78px] mobile-land:!h-[68px] sm:h-[118px] w-full'
+            ? 'h-[112px] sm:h-[174px] w-[78px] sm:w-[120px]'
+            : 'h-[78px] sm:h-[118px] w-full'
         }`}
       >
         {label}
@@ -172,7 +172,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] mobile-land:!min-h-[106px] sm:min-h-[174px] w-[78px] mobile-land:!w-[84px] sm:w-[120px] flex gap-0.5 overflow-visible ${
+        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[112px] sm:min-h-[174px] w-[78px] sm:w-[120px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -201,7 +201,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] mobile-land:!h-[68px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
+      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[78px] sm:h-[118px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -489,6 +489,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     return () => {
       onlineRoomRef.current?.leave();
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      setOneClickDiscard(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -1350,18 +1356,18 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     dispatchPlayerAction({ kind: 'next_round' });
   };
 
-  // === ロビー画面（対局開始前） ===
+  // === ロビー画面（対局開始前：明るい白ベース・見やすい4枚ルール説明＋2カラム操作） ===
   if (!match) {
     return (
-      <div className="h-full overflow-y-auto p-2 sm:p-4 bg-[#1a1c20] flex flex-col">
-        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-4 sm:p-6 shadow-xl text-white justify-between gap-4">
+      <div className="h-full overflow-y-auto p-2 sm:p-5 bg-[#edf1ee] text-slate-900">
+        <div className="w-full max-w-6xl mx-auto bg-white border border-stone-300 rounded-2xl p-4 sm:p-7 shadow-md space-y-5">
           {/* 上部バー */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200">
             {onBackToTitle ? (
               <button
                 type="button"
                 onClick={onBackToTitle}
-                className="px-3 py-1.5 rounded-lg bg-black/30 hover:bg-black/45 border border-white/20 text-xs font-bold text-stone-200 transition"
+                className="px-3.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-300 text-xs font-bold text-stone-700 transition"
               >
                 ← タイトルへ
               </button>
@@ -1374,50 +1380,82 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPaifu()}
-                  className="px-4 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
+                  className="px-4 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <History className="w-4 h-4" /> 牌譜再生
+                  <History className="w-4 h-4 text-[#146c3f]" /> 牌譜再生
                 </button>
               )}
               {onOpenStats && (
                 <button
                   type="button"
                   onClick={onOpenStats}
-                  className="px-4 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
+                  className="px-4 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  <BarChart3 className="w-4 h-4" /> 戦績・データ
+                  <BarChart3 className="w-4 h-4 text-[#146c3f]" /> 戦績・データ
                 </button>
               )}
             </div>
           </div>
 
-          {/* タイトル（簡潔1行） */}
-          <div className="text-center space-y-1">
-            <h2 className="text-2xl sm:text-4xl font-black tracking-wider">
-              透雀 <span className="text-sm sm:text-base font-bold text-amber-300 tracking-widest">すけじゃん</span>
+          {/* タイトル */}
+          <div className="text-center space-y-1.5">
+            <p className="text-[11px] tracking-[0.35em] text-[#146c3f] font-bold">
+              すけじゃん
+            </p>
+            <h2 className="text-2xl sm:text-4xl font-black tracking-wider text-slate-900">
+              透雀　ロビー（東風戦 / 東南戦）
             </h2>
-            <p className="text-xs text-emerald-100/85">
-              透明牌75% ・ 黒牌25% ・ 25,000点持ち
+            <p className="text-xs sm:text-sm text-stone-600 max-w-2xl mx-auto leading-relaxed">
+              全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
+              透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち対局を制しましょう。
             </p>
           </div>
 
+          {/* ルール説明カード 4枚 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-1">
+              <p className="text-xs font-bold text-[#146c3f]">透明牌 75%</p>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                各牌種3枚が透けて見え、1枚だけの「黒牌」が心理戦の鍵になります。
+              </p>
+            </div>
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-1">
+              <p className="text-xs font-bold text-[#146c3f]">ブラフ理牌あり</p>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                CPUは時々黒牌の位置をずらして理牌し、あなたの推理を欺きます。
+              </p>
+            </div>
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-1">
+              <p className="text-xs font-bold text-[#146c3f]">鳴き・立直・各種役対応</p>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                ポン・チー・暗槓/加槓、槓ドラ増加、一発・裏ドラ・各種役満にも対応。
+              </p>
+            </div>
+            <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-1">
+              <p className="text-xs font-bold text-[#146c3f]">黒牌オープン＆牌譜</p>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                局終了時に全員の黒牌を公開。全手順は自動保存され牌譜再生で確認できます。
+              </p>
+            </div>
+          </div>
+
           {/* メイン2カラム：左＝1人対局、右＝合言葉オンライン対戦 */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch flex-1 max-h-[420px]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
             {/* 左：1人対局 (vs CPU) */}
-            <div className="bg-black/30 border border-emerald-800/80 rounded-xl p-5 flex flex-col justify-between gap-4">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-5 flex flex-col justify-between gap-4">
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base sm:text-lg font-black text-amber-300">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base sm:text-lg font-black text-slate-900">
                     1人対局（vs CPU）
                   </h3>
-                  <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/15">
+                  <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-stone-300">
                     <button
                       type="button"
                       onClick={() => setMatchLength('tonpuu')}
                       className={`px-3 py-1 rounded text-xs font-bold transition ${
                         matchLength === 'tonpuu'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-stone-300 hover:text-white'
+                          ? 'bg-[#146c3f] text-white'
+                          : 'text-stone-600 hover:text-slate-900'
                       }`}
                     >
                       東風戦
@@ -1427,8 +1465,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onClick={() => setMatchLength('hanchan')}
                       className={`px-3 py-1 rounded text-xs font-bold transition ${
                         matchLength === 'hanchan'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-stone-300 hover:text-white'
+                          ? 'bg-[#146c3f] text-white'
+                          : 'text-stone-600 hover:text-slate-900'
                       }`}
                     >
                       東南戦
@@ -1436,29 +1474,29 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
-                  <label className="flex items-center gap-1.5 cursor-pointer bg-white/5 px-3 py-1.5 rounded border border-white/10">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-800">
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-stone-300 font-medium">
                     <input
                       type="checkbox"
                       checked={autoSort}
                       onChange={(e) => setAutoSort(e.target.checked)}
-                      className="accent-amber-400"
+                      className="accent-[#146c3f]"
                     />
                     自動理牌
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer bg-white/5 px-3 py-1.5 rounded border border-white/10">
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-stone-300 font-medium">
                     <input
                       type="checkbox"
                       checked={noCall}
                       onChange={(e) => setNoCall(e.target.checked)}
-                      className="accent-amber-400"
+                      className="accent-[#146c3f]"
                     />
                     鳴きなし
                   </label>
                   <button
                     type="button"
                     onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
-                    className="px-3 py-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-xs font-bold text-slate-800"
                   >
                     CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
                   </button>
@@ -1468,7 +1506,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               <button
                 type="button"
                 onClick={() => handleStartMatch(undefined)}
-                className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base sm:text-lg shadow-lg inline-flex items-center justify-center gap-2 transition"
+                className="w-full py-3.5 rounded-xl bg-[#146c3f] hover:bg-[#0f5430] text-white font-black text-base sm:text-lg shadow-md inline-flex items-center justify-center gap-2 transition"
               >
                 <Play className="w-5 h-5 fill-current" />
                 1人対局を開始
@@ -1476,21 +1514,24 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </div>
 
             {/* 右：合言葉オンライン対戦 */}
-            <div className="bg-black/30 border-2 border-amber-400/60 rounded-xl p-5 flex flex-col justify-between gap-4 text-xs">
+            <div className="bg-amber-50/70 border-2 border-amber-300 rounded-xl p-5 flex flex-col justify-between gap-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Users className="w-5 h-5 text-amber-300" />
-                  <h3 className="text-base sm:text-lg font-black text-amber-300">
+                  <Users className="w-5 h-5 text-amber-700" />
+                  <h3 className="text-base sm:text-lg font-black text-slate-900">
                     合言葉オンライン対戦
                   </h3>
                 </div>
-                <span className="text-[11px] text-emerald-100/75">
-                  不足分CPU補充
+                <span className="text-[11px] font-bold text-amber-800">
+                  対人戦＋不足分CPU補充
                 </span>
               </div>
 
               {!onlineRoom ? (
                 <div className="space-y-3 flex-1 flex flex-col justify-between">
+                  <p className="text-[11px] text-stone-600">
+                    同じ合言葉を入力した仲間だけで対戦できます。4人未満でも空席は自動でCPUが入ります。
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
                       type="text"
@@ -1498,7 +1539,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onChange={(e) => setOnlineNickname(e.target.value)}
                       maxLength={12}
                       placeholder="あなたの名前"
-                      className="px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-700 text-white text-sm focus:outline-none focus:border-amber-400"
+                      className="px-3 py-2.5 rounded-lg bg-white border border-stone-300 text-slate-900 text-sm focus:outline-none focus:border-[#146c3f]"
                     />
                     <input
                       type="text"
@@ -1506,14 +1547,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onChange={(e) => setOnlinePassphrase(e.target.value)}
                       maxLength={24}
                       placeholder="合言葉（例: room-1）"
-                      className="px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-700 text-white text-sm focus:outline-none focus:border-amber-400"
+                      className="px-3 py-2.5 rounded-lg bg-white border border-stone-300 text-slate-900 text-sm focus:outline-none focus:border-[#146c3f]"
                     />
                   </div>
                   <button
                     type="button"
                     disabled={!onlinePassphrase.trim()}
                     onClick={handleJoinOnlineRoom}
-                    className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-base shadow-lg transition"
+                    className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-base shadow-md transition"
                   >
                     合言葉ルームへ入室
                   </button>
@@ -1525,7 +1566,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       <span className="px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
                         {onlineRoom.roomKey}
                       </span>
-                      <span className="text-[11px] text-emerald-200">
+                      <span className="text-[11px] font-bold text-[#146c3f]">
                         {onlineRoom.mode === 'supabase'
                           ? 'オンライン同期中'
                           : (() => {
@@ -1533,14 +1574,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                               return `ローカル同期 (URL:${d.hasUrl ? '○' : '×'} KEY:${d.hasKey ? '○' : '×'})`;
                             })()}
                       </span>
-                      <span className="text-[11px] text-white/70">
+                      <span className="text-[11px] text-stone-500">
                         ({onlineStatus === 'connected' ? '接続済' : '接続中'})
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleLeaveOnlineRoom}
-                      className="px-3 py-1 rounded bg-stone-700 hover:bg-stone-600 text-white font-bold"
+                      className="px-3 py-1 rounded bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold"
                     >
                       退室
                     </button>
@@ -1556,16 +1597,16 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                           className={`p-2 rounded border ${
                             p
                               ? isMe
-                                ? 'bg-emerald-900/60 border-amber-400'
-                                : 'bg-emerald-950/70 border-emerald-700'
-                              : 'bg-black/30 border-white/10 text-white/50'
+                                ? 'bg-emerald-100 border-[#146c3f] text-slate-900'
+                                : 'bg-white border-stone-300 text-slate-900'
+                              : 'bg-stone-100 border-stone-200 text-stone-500'
                           }`}
                         >
-                          <p className="text-[10px] font-bold text-amber-300">
+                          <p className="text-[10px] font-bold text-[#146c3f]">
                             {['席1 (ホスト)', '席2', '席3', '席4'][seatIdx]}
                           </p>
                           <p className="font-bold truncate">
-                            {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU'}
+                            {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU（自動補充）'}
                           </p>
                         </div>
                       );
@@ -1573,7 +1614,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-emerald-100/80">
+                    <span className="text-[11px] text-stone-600 font-medium">
                       人間 {participants.length}人 / CPU {4 - participants.length}体
                     </span>
                     {isOnlineHost ? (
@@ -1585,20 +1626,20 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                               m === 'tonpuu' ? 'hanchan' : 'tonpuu'
                             )
                           }
-                          className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-300/60 text-amber-200 font-bold text-xs"
+                          className="px-3 py-2 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-slate-900 font-bold text-xs"
                         >
                           {matchLength === 'tonpuu' ? '東風戦' : '東南戦'}
                         </button>
                         <button
                           type="button"
                           onClick={handleStartOnlineMatch}
-                          className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow"
+                          className="px-5 py-2 rounded-lg bg-[#146c3f] hover:bg-[#0f5430] text-white font-black text-xs sm:text-sm shadow"
                         >
                           対局開始
                         </button>
                       </div>
                     ) : (
-                      <span className="text-amber-300 font-bold">
+                      <span className="text-amber-700 font-bold">
                         ホストの開始待ち…
                       </span>
                     )}
@@ -1607,10 +1648,6 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               )}
             </div>
           </div>
-
-          <p className="text-center text-[11px] text-emerald-100/60 sm:hidden">
-            💡 スマホは「ホーム画面に追加」＆横向きで全画面プレイ可能
-          </p>
         </div>
       </div>
     );
@@ -2115,7 +2152,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
         {/* 大きな鳴き・ロン フローティングバー（押しやすさ重視・レイアウト揺れゼロ） */}
         {isCallPrompt && match.humanCalls && match.lastDiscard && (
-          <div className="absolute bottom-[88px] sm:bottom-[118px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-3 sm:px-4 py-2 sm:py-3 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 max-w-[96%]">
+          <div className="absolute bottom-[170px] sm:bottom-[118px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 rounded-xl px-3 sm:px-4 py-2 sm:py-3 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 max-w-[96%]">
             <div className="flex items-center gap-2 mr-1">
               <MahjongTile tile={match.lastDiscard.tile} size="sm" />
               <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
@@ -2181,7 +2218,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
         {/* チー組み合わせ選択（floating overlay、レイアウト揺れゼロ） */}
         {chiPickerOpen && isCallPrompt && match.humanCalls && (
-          <div className="absolute bottom-[194px] left-1/2 -translate-x-1/2 z-30 bg-[#14171a] border-2 border-[#e0b868] rounded-lg p-2.5 flex items-center gap-2.5 shadow-xl">
+          <div className="absolute bottom-[242px] sm:bottom-[194px] left-1/2 -translate-x-1/2 z-30 bg-[#14171a] border-2 border-[#e0b868] rounded-lg p-2.5 flex items-center gap-2.5 shadow-xl">
             <span className="text-xs font-bold text-[#e0b868]">チー選択:</span>
             {match.humanCalls.chiOptions.map((opt, idx) => (
               <button
@@ -2206,7 +2243,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             Boolean(humanTsumoWin) ||
             availableSelfKans.ankanTypeIds.length > 0 ||
             availableSelfKans.kakanTiles.length > 0) && (
-            <div className="absolute bottom-[88px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-[96%]">
+            <div className="absolute bottom-[170px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 bg-slate-950/95 border-2 border-[#e0b868] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-[96%]">
               {canDeclareRiichiNow && (
                 <button
                   type="button"
@@ -2303,9 +2340,9 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </div>
           </div>
 
-          {/* 自分の手牌 (モバイル14枚完全収容 + 横画面拡大 + PCゆったり表示) */}
-          <div className="min-h-[44px] mobile-land:!min-h-[50px] mobile-land:!h-[50px] sm:h-[64px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0 mobile-land:!py-0">
-            <div className="flex items-center justify-center gap-px sm:gap-1">
+          {/* 自分の手牌 (スマホ縦画面は7枚×2段で大型表示、PCは1列ゆったり表示) */}
+          <div className="min-h-[126px] sm:min-h-0 sm:h-[68px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1 max-w-[332px] sm:max-w-none">
               {human.hand.map((tile) => {
                 const canDrag = !autoSort && !human.isRiichi;
                 const isMoveInteractive = !autoSort && reorderTapMode && !human.isRiichi;
