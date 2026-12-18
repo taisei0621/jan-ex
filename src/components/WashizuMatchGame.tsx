@@ -1353,195 +1353,188 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   // === ロビー画面（対局開始前） ===
   if (!match) {
     return (
-      <div className="h-full overflow-y-auto p-3 sm:p-6 bg-[#edf1ee] flex items-center justify-center">
-        <div className="w-full max-w-4xl space-y-4">
-          <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-5 sm:p-8 shadow-lg text-white space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {onBackToTitle ? (
+      <div className="h-full overflow-y-auto p-2 sm:p-4 bg-[#1a1c20] flex flex-col">
+        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-4 sm:p-6 shadow-xl text-white justify-between gap-4">
+          {/* 上部バー */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {onBackToTitle ? (
+              <button
+                type="button"
+                onClick={onBackToTitle}
+                className="px-3 py-1.5 rounded-lg bg-black/30 hover:bg-black/45 border border-white/20 text-xs font-bold text-stone-200 transition"
+              >
+                ← タイトルへ
+              </button>
+            ) : (
+              <div />
+            )}
+
+            <div className="flex items-center gap-2">
+              {onOpenPaifu && (
                 <button
                   type="button"
-                  onClick={onBackToTitle}
-                  className="px-3 py-1.5 rounded-lg bg-black/30 hover:bg-black/45 border border-white/20 text-xs font-bold text-stone-200 transition"
+                  onClick={() => onOpenPaifu()}
+                  className="px-4 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  ← タイトルへ
+                  <History className="w-4 h-4" /> 牌譜再生
                 </button>
-              ) : (
-                <div />
               )}
-              <div className="flex items-center gap-2">
-                {onOpenPaifu && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPaifu()}
-                    className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <History className="w-3.5 h-3.5" /> 牌譜再生
-                  </button>
-                )}
-                {onOpenStats && (
-                  <button
-                    type="button"
-                    onClick={onOpenStats}
-                    className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <BarChart3 className="w-3.5 h-3.5" /> 戦績・データ
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="text-center space-y-2">
-              <p className="text-[11px] tracking-[0.35em] text-amber-300 font-bold">
-                すけじゃん
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-black tracking-wider">
-                透雀　ロビー（東風戦 / 東南戦）
-              </h2>
-              <p className="text-xs sm:text-sm text-emerald-100/90 max-w-xl mx-auto leading-relaxed">
-                全136枚のうち4枚に3枚が透明ガラス牌、1枚だけが非公開の黒牌。
-                透けて見える相手の手牌と河から黒牌を読み切り、25,000点持ち対局を制しましょう。
-              </p>
-              <p className="text-[11px] text-amber-200/90 sm:hidden">
-                ※ スマホは共有メニューから「ホーム画面に追加」＆横向きにするとURLバーなしの全画面で遊べます
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
-              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
-                <p className="text-xs font-bold text-amber-300">透明牌 75%</p>
-                <p className="text-[11px] text-emerald-100/85">
-                  各牌種3枚が透けて見え、1枚だけの「黒牌」が心理戦の鍵になります。
-                </p>
-              </div>
-              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
-                <p className="text-xs font-bold text-amber-300">ブラフ理牌あり</p>
-                <p className="text-[11px] text-emerald-100/85">
-                  CPUは時々黒牌の位置をずらして理牌し、あなたの推理を欺きます。
-                </p>
-              </div>
-              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
-                <p className="text-xs font-bold text-amber-300">鳴き・立直対応</p>
-                <p className="text-[11px] text-emerald-100/85">
-                  ポン・チー・カン、立直中自動ツモ切り、鳴きなし/自動理牌OFFも切替可能。
-                </p>
-              </div>
-              <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-1">
-                <p className="text-xs font-bold text-amber-300">黒牌オープン＆牌譜</p>
-                <p className="text-[11px] text-emerald-100/85">
-                  局終了時に全員の黒牌を公開。全手順は自動保存され牌譜再生で確認できます。
-                </p>
-              </div>
-            </div>
-
-            {/* 事前設定＆対局開始ボタン */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-black/25 border border-emerald-900/60 rounded-lg p-4">
-              <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={autoSort}
-                    onChange={(e) => setAutoSort(e.target.checked)}
-                    className="accent-amber-400"
-                  />
-                  自動理牌
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={noCall}
-                    onChange={(e) => setNoCall(e.target.checked)}
-                    className="accent-amber-400"
-                  />
-                  鳴きなし
-                </label>
+              {onOpenStats && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setMatchLength((m) => (m === 'tonpuu' ? 'hanchan' : 'tonpuu'))
-                  }
-                  className="px-2.5 py-1 rounded bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/60 text-amber-200 text-xs font-bold"
+                  onClick={onOpenStats}
+                  className="px-4 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold flex items-center gap-1.5 transition"
                 >
-                  形式: {matchLength === 'tonpuu' ? '東風戦' : '東南戦'}
+                  <BarChart3 className="w-4 h-4" /> 戦績・データ
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
-                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold"
-                >
-                  CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleStartMatch(undefined)}
-                  className="px-7 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-md inline-flex items-center justify-center gap-2 transition"
-                >
-                  <Play className="w-5 h-5 fill-current" />
-                  1人対局を開始
-                </button>
-              </div>
+              )}
             </div>
+          </div>
 
-            {/* オンライン合言葉対戦（知っている人だけとマッチング＋不足分CPU補充） */}
-            <div className="bg-black/30 border-2 border-amber-400/60 rounded-lg p-4 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-amber-300" />
-                  <span className="font-bold text-sm text-amber-300">
-                    合言葉オンライン対戦（対人戦＋CPU自動補充）
-                  </span>
+          {/* タイトル（簡潔1行） */}
+          <div className="text-center space-y-1">
+            <h2 className="text-2xl sm:text-4xl font-black tracking-wider">
+              透雀 <span className="text-sm sm:text-base font-bold text-amber-300 tracking-widest">すけじゃん</span>
+            </h2>
+            <p className="text-xs text-emerald-100/85">
+              透明牌75% ・ 黒牌25% ・ 25,000点持ち
+            </p>
+          </div>
+
+          {/* メイン2カラム：左＝1人対局、右＝合言葉オンライン対戦 */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch flex-1 max-h-[420px]">
+            {/* 左：1人対局 (vs CPU) */}
+            <div className="bg-black/30 border border-emerald-800/80 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base sm:text-lg font-black text-amber-300">
+                    1人対局（vs CPU）
+                  </h3>
+                  <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/15">
+                    <button
+                      type="button"
+                      onClick={() => setMatchLength('tonpuu')}
+                      className={`px-3 py-1 rounded text-xs font-bold transition ${
+                        matchLength === 'tonpuu'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      東風戦
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatchLength('hanchan')}
+                      className={`px-3 py-1 rounded text-xs font-bold transition ${
+                        matchLength === 'hanchan'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      東南戦
+                    </button>
+                  </div>
                 </div>
-                <span className="text-[11px] text-emerald-100/80">
-                  同じ合言葉を入力した仲間だけで対戦。4人未満でも不足分はCPUが入ります
+
+                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white/5 px-3 py-1.5 rounded border border-white/10">
+                    <input
+                      type="checkbox"
+                      checked={autoSort}
+                      onChange={(e) => setAutoSort(e.target.checked)}
+                      className="accent-amber-400"
+                    />
+                    自動理牌
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer bg-white/5 px-3 py-1.5 rounded border border-white/10">
+                    <input
+                      type="checkbox"
+                      checked={noCall}
+                      onChange={(e) => setNoCall(e.target.checked)}
+                      className="accent-amber-400"
+                    />
+                    鳴きなし
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCpuDelayMs((d) => (d === 1100 ? 550 : 1100))}
+                    className="px-3 py-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-bold"
+                  >
+                    CPU速度: {cpuDelayMs === 1100 ? 'ゆっくり' : '速い'}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleStartMatch(undefined)}
+                className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base sm:text-lg shadow-lg inline-flex items-center justify-center gap-2 transition"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                1人対局を開始
+              </button>
+            </div>
+
+            {/* 右：合言葉オンライン対戦 */}
+            <div className="bg-black/30 border-2 border-amber-400/60 rounded-xl p-5 flex flex-col justify-between gap-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-amber-300" />
+                  <h3 className="text-base sm:text-lg font-black text-amber-300">
+                    合言葉オンライン対戦
+                  </h3>
+                </div>
+                <span className="text-[11px] text-emerald-100/75">
+                  不足分CPU補充
                 </span>
               </div>
 
               {!onlineRoom ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={onlineNickname}
-                    onChange={(e) => setOnlineNickname(e.target.value)}
-                    maxLength={12}
-                    placeholder="あなたの名前"
-                    className="px-3 py-1.5 rounded bg-black/40 border border-emerald-700 text-white text-xs w-36 focus:outline-none focus:border-amber-400"
-                  />
-                  <input
-                    type="text"
-                    value={onlinePassphrase}
-                    onChange={(e) => setOnlinePassphrase(e.target.value)}
-                    maxLength={24}
-                    placeholder="合言葉（例: sakurai-4）"
-                    className="px-3 py-1.5 rounded bg-black/40 border border-emerald-700 text-white text-xs w-48 focus:outline-none focus:border-amber-400"
-                  />
+                <div className="space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={onlineNickname}
+                      onChange={(e) => setOnlineNickname(e.target.value)}
+                      maxLength={12}
+                      placeholder="あなたの名前"
+                      className="px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-700 text-white text-sm focus:outline-none focus:border-amber-400"
+                    />
+                    <input
+                      type="text"
+                      value={onlinePassphrase}
+                      onChange={(e) => setOnlinePassphrase(e.target.value)}
+                      maxLength={24}
+                      placeholder="合言葉（例: room-1）"
+                      className="px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-700 text-white text-sm focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
                   <button
                     type="button"
                     disabled={!onlinePassphrase.trim()}
                     onClick={handleJoinOnlineRoom}
-                    className="px-4 py-1.5 rounded bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs transition"
+                    className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-base shadow-lg transition"
                   >
                     合言葉ルームへ入室
                   </button>
                 </div>
               ) : (
-                <div className="bg-black/35 border border-emerald-800 rounded-lg p-3 space-y-3">
+                <div className="space-y-3 flex-1 flex flex-col justify-between">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
-                        合言葉: {onlineRoom.roomKey}
+                      <span className="px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
+                        {onlineRoom.roomKey}
                       </span>
                       <span className="text-[11px] text-emerald-200">
                         {onlineRoom.mode === 'supabase'
                           ? 'オンライン同期中'
                           : (() => {
                               const d = getSupabaseDiagnostics();
-                              return `ローカル別タブ同期中 (URL:${d.hasUrl ? '○' : '×'} KEY:${d.hasKey ? '○' : '×'})`;
+                              return `ローカル同期 (URL:${d.hasUrl ? '○' : '×'} KEY:${d.hasKey ? '○' : '×'})`;
                             })()}
                       </span>
                       <span className="text-[11px] text-white/70">
-                        ({onlineStatus === 'connected' ? '接続済み' : '接続中...'})
+                        ({onlineStatus === 'connected' ? '接続済' : '接続中'})
                       </span>
                     </div>
                     <button
@@ -1549,7 +1542,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       onClick={handleLeaveOnlineRoom}
                       className="px-3 py-1 rounded bg-stone-700 hover:bg-stone-600 text-white font-bold"
                     >
-                      退室する
+                      退室
                     </button>
                   </div>
 
@@ -1572,7 +1565,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                             {['席1 (ホスト)', '席2', '席3', '席4'][seatIdx]}
                           </p>
                           <p className="font-bold truncate">
-                            {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU（自動補充）'}
+                            {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU'}
                           </p>
                         </div>
                       );
@@ -1581,7 +1574,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-emerald-100/80">
-                      参加中: {participants.length}人 / 4人（CPU {4 - participants.length}体）
+                      人間 {participants.length}人 / CPU {4 - participants.length}体
                     </span>
                     {isOnlineHost ? (
                       <div className="flex flex-wrap items-center gap-2">
@@ -1601,12 +1594,12 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                           onClick={handleStartOnlineMatch}
                           className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow"
                         >
-                          このメンバーで対局開始（空席はCPU補充）
+                          対局開始
                         </button>
                       </div>
                     ) : (
                       <span className="text-amber-300 font-bold">
-                        ホスト（{participants[0]?.name ?? '東家'}）が対局を開始するのを待っています…
+                        ホストの開始待ち…
                       </span>
                     )}
                   </div>
@@ -1614,6 +1607,10 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               )}
             </div>
           </div>
+
+          <p className="text-center text-[11px] text-emerald-100/60 sm:hidden">
+            💡 スマホは「ホーム画面に追加」＆横向きで全画面プレイ可能
+          </p>
         </div>
       </div>
     );
