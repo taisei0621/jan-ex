@@ -12,6 +12,7 @@ import {
   History,
   Maximize2,
   Minimize2,
+  Users,
 } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
 import { TILE_NAMES } from '@/engine/tiles';
@@ -32,6 +33,7 @@ import {
   proceedWashizuNextRound,
   reorderWashizuHand,
   SeatIndex,
+  skipHumanCall,
   sortPlayerHandManually,
   WashizuMatchState,
   WashizuPlayerState,
@@ -49,6 +51,13 @@ import {
   PaifuStep,
   savePaifuRecord,
 } from '@/lib/paifu';
+import {
+  connectOnlineRoom,
+  OnlinePlayerAction,
+  OnlineRoomConnection,
+  RoomEvent,
+  RoomParticipant,
+} from '@/lib/onlineRoom';
 
 interface WashizuMatchGameProps {
   onOpenPaifu?: (recordId: string) => void;
@@ -236,6 +245,98 @@ const MeldStrip: React.FC<{ melds: Meld[]; size?: 'xs' | 'sm' }> = ({
   );
 };
 
+function applyOnlinePlayerAction(
+  prev: WashizuMatchState,
+  seat: SeatIndex,
+  action: OnlinePlayerAction
+): WashizuMatchState {
+  switch (action.kind) {
+    case 'discard': {
+      if (prev.phase !== 'player_action' || prev.currentTurnSeat !== seat) return prev;
+      const p = prev.players[seat];
+      if (p.isRiichi && prev.currentTsumo && action.discardUid !== prev.currentTsumo.uid) {
+        return prev;
+      }
+      return executeWashizuDiscard(prev, seat, action.discardUid, action.declareRiichi, {
+        autoSort: action.autoSort,
+        noCallSeats: action.noCall ? [seat] : [],
+      });
+    }
+    case 'tsumo': {
+      if (prev.phase !== 'player_action' || prev.currentTurnSeat !== seat || !prev.currentTsumo) {
+        return prev;
+      }
+      const score = evaluateWashizuWin(prev, seat, prev.currentTsumo, true);
+      if (!score) return prev;
+      return applyWashizuAgari(prev, seat, null, prev.currentTsumo, score);
+    }
+    case 'ron': {
+      if (
+        prev.phase !== 'call_prompt' ||
+        (prev.callPromptSeat ?? 0) !== seat ||
+        !prev.humanCalls?.canRon ||
+        !prev.lastDiscard
+      ) {
+        return prev;
+      }
+      return applyWashizuAgari(
+        prev,
+        seat,
+        prev.lastDiscard.seat,
+        prev.lastDiscard.tile,
+        prev.humanCalls.canRon
+      );
+    }
+    case 'pon': {
+      if (prev.phase !== 'call_prompt' || (prev.callPromptSeat ?? 0) !== seat || !prev.humanCalls?.canPon) {
+        return prev;
+      }
+      return executeCall(prev, seat, 'pon', undefined, action.autoSort);
+    }
+    case 'daiminkan': {
+      if (
+        prev.phase !== 'call_prompt' ||
+        (prev.callPromptSeat ?? 0) !== seat ||
+        !prev.humanCalls?.canDaiminkan
+      ) {
+        return prev;
+      }
+      return executeCall(prev, seat, 'daiminkan', undefined, action.autoSort);
+    }
+    case 'chi': {
+      if (prev.phase !== 'call_prompt' || (prev.callPromptSeat ?? 0) !== seat) {
+        return prev;
+      }
+      return executeCall(prev, seat, 'chi', action.option, action.autoSort);
+    }
+    case 'skip_call': {
+      if (prev.phase !== 'call_prompt' || (prev.callPromptSeat ?? 0) !== seat) {
+        return prev;
+      }
+      return skipHumanCall(prev, action.noCall ? [seat] : []);
+    }
+    case 'reorder': {
+      return reorderWashizuHand(prev, seat, action.fromUid, action.toUid);
+    }
+    case 'sort_manual': {
+      return sortPlayerHandManually(prev, seat);
+    }
+    case 'next_round': {
+      return proceedWashizuNextRound(prev);
+    }
+    case 'restart': {
+      const humanSeats = prev.players.filter((p) => p.isHuman).map((p) => p.seat);
+      const playerNames: Partial<Record<SeatIndex, string>> = {};
+      prev.players.forEach((p) => {
+        playerNames[p.seat] = p.name;
+      });
+      return initWashizuMatch(prev.seed, { humanSeats, playerNames });
+    }
+    default:
+      return prev;
+  }
+}
+
 export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   onOpenPaifu,
 }) => {
@@ -252,6 +353,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [lastSavedPaifuId, setLastSavedPaifuId] = useState<string | null>(null);
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
   const [dragOverUid, setDragOverUid] = useState<string | null>(null);
+  const [onlinePassphrase, setOnlinePassphrase] = useState('');
+  const [onlineNickname, setOnlineNickname] = useState('プレイヤー');
+  const [onlineRoom, setOnlineRoom] = useState<OnlineRoomConnection | null>(null);
+  const [onlineStatus, setOnlineStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
+  const [participants, setParticipants] = useState<RoomParticipant[]>([]);
   const [callBanner, setCallBanner] = useState<{
     playerName: string;
     actionLabel: string;
@@ -265,6 +371,31 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const lastSavedPaifuKeyRef = useRef<string | null>(null);
   const currentRoundStepsRef = useRef<PaifuStep[]>([]);
   const prevMatchRef = useRef<WashizuMatchState | null>(null);
+  const onlineRoomRef = useRef<OnlineRoomConnection | null>(null);
+
+  const mySeat: SeatIndex = useMemo(() => {
+    if (!onlineRoom) return 0;
+    const idx = participants.findIndex((p) => p.clientId === onlineRoom.clientId);
+    return (idx >= 0 && idx < 4 ? idx : 0) as SeatIndex;
+  }, [onlineRoom, participants]);
+
+  const isOnlineHost = Boolean(
+    onlineRoom && participants.length > 0 && participants[0].clientId === onlineRoom.clientId
+  );
+  const isOnlineHostRef = useRef(isOnlineHost);
+  useEffect(() => {
+    isOnlineHostRef.current = isOnlineHost;
+  }, [isOnlineHost]);
+
+  useEffect(() => {
+    onlineRoomRef.current = onlineRoom;
+  }, [onlineRoom]);
+
+  useEffect(() => {
+    return () => {
+      onlineRoomRef.current?.leave();
+    };
+  }, []);
 
   useEffect(() => {
     const handleFsChange = () => {
@@ -378,20 +509,32 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     return () => clearTimeout(t);
   }, [callBanner]);
 
+  // オンラインホストは状態変化時に全ゲストへ state_sync を配信
+  useEffect(() => {
+    if (!onlineRoom || !isOnlineHost || !match) return;
+    onlineRoom.sendEvent({
+      type: 'state_sync',
+      state: match,
+      senderId: onlineRoom.clientId,
+    });
+  }, [onlineRoom, isOnlineHost, match]);
+
   const doraTileId = useMemo(
     () => (match ? getDoraFromIndicator(match.doraIndicator) : 0),
     [match]
   );
 
-  // CPU 自動進行
+  // CPU 自動進行（ソロ時は常時、オンライン時はホストのみ実行）
   useEffect(() => {
     if (!match || match.phase !== 'cpu_thinking') return;
-    if (match.currentTurnSeat === 0) return;
+    if (onlineRoom && !isOnlineHost) return;
+    if (match.players[match.currentTurnSeat].isHuman) return;
 
     const timer = setTimeout(() => {
       setMatch((prev) => {
         if (!prev || prev.phase !== 'cpu_thinking') return prev;
         const curSeat = prev.currentTurnSeat;
+        if (prev.players[curSeat].isHuman) return prev;
 
         if (prev.currentTsumo) {
           const tsumoWin = evaluateWashizuWin(
@@ -407,13 +550,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
 
         const { discardUid, shouldRiichi } = chooseWashizuCpuDiscard(prev, curSeat);
         return executeWashizuDiscard(prev, curSeat, discardUid, shouldRiichi, {
-          humanNoCall: noCall,
+          noCallSeats: !onlineRoom && noCall ? [0] : [],
         });
       });
     }, cpuDelayMs);
 
     return () => clearTimeout(timer);
-  }, [match, cpuDelayMs, noCall]);
+  }, [match, cpuDelayMs, noCall, onlineRoom, isOnlineHost]);
 
   // 局終了・終局時の戦績自動保存（バックグラウンドのみ、画面には出さない）
   useEffect(() => {
@@ -423,7 +566,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       const roundKey = `${match.kyoku}-${match.honba}-${match.turnCount}-${match.roundResult.type}`;
       if (lastRecordedRoundRef.current !== roundKey) {
         lastRecordedRoundRef.current = roundKey;
-        const human = match.players[0];
+        const human = match.players[mySeat];
         const rr = match.roundResult;
         const prev = loadPlayerStats();
         const next: WashizuPlayerStats = {
@@ -433,7 +576,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           meldRounds: prev.meldRounds + (human.melds.length > 0 ? 1 : 0),
         };
         if (rr.type === 'agari' && rr.agari) {
-          if (rr.agari.winnerSeat === 0) {
+          if (rr.agari.winnerSeat === mySeat) {
             next.wins += 1;
             if (rr.agari.loserSeat === null) next.tsumoWins += 1;
             else next.ronWins += 1;
@@ -445,7 +588,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             if (rr.agari.scoreResult.yaku.some((y) => y.isYakuman)) {
               next.yakumanCount += 1;
             }
-          } else if (rr.agari.loserSeat === 0) {
+          } else if (rr.agari.loserSeat === mySeat) {
             next.dealIns += 1;
           }
         }
@@ -454,11 +597,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     }
 
     if (match.phase === 'match_end') {
-      const matchKey = `end-${match.kyoku}-${match.turnCount}-${match.players[0].score}`;
+      const matchKey = `end-${match.kyoku}-${match.turnCount}-${match.players[mySeat].score}`;
       if (lastRecordedMatchRef.current !== matchKey) {
         lastRecordedMatchRef.current = matchKey;
         const sorted = [...match.players].sort((a, b) => b.score - a.score);
-        const rankIdx = sorted.findIndex((p) => p.seat === 0);
+        const rankIdx = sorted.findIndex((p) => p.seat === mySeat);
         if (rankIdx >= 0 && rankIdx < 4) {
           const prev = loadPlayerStats();
           const nextPlacements: [number, number, number, number] = [
@@ -473,63 +616,86 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
         }
       }
     }
-  }, [match]);
+  }, [match, mySeat]);
+
+  const dispatchPlayerAction = useCallback(
+    (action: OnlinePlayerAction) => {
+      if (onlineRoom && !isOnlineHost) {
+        onlineRoom.sendEvent({
+          type: 'player_action',
+          senderId: onlineRoom.clientId,
+          seat: mySeat,
+          action,
+        });
+        return;
+      }
+      setMatch((prev) => (prev ? applyOnlinePlayerAction(prev, mySeat, action) : prev));
+    },
+    [onlineRoom, isOnlineHost, mySeat]
+  );
 
   // 自分のツモ和了判定
   const humanTsumoWin: ScoreResult | null = useMemo(() => {
     if (
       !match ||
       match.phase !== 'player_action' ||
-      match.currentTurnSeat !== 0 ||
+      match.currentTurnSeat !== mySeat ||
       !match.currentTsumo
     ) {
       return null;
     }
-    return evaluateWashizuWin(match, 0, match.currentTsumo, true);
-  }, [match]);
+    return evaluateWashizuWin(match, mySeat, match.currentTsumo, true);
+  }, [match, mySeat]);
 
   // 立直中は上がり牌以外を自動でツモ切り
   useEffect(() => {
     if (
       !match ||
       match.phase !== 'player_action' ||
-      match.currentTurnSeat !== 0 ||
-      !match.players[0].isRiichi ||
+      match.currentTurnSeat !== mySeat ||
+      !match.players[mySeat].isRiichi ||
       !match.currentTsumo ||
       humanTsumoWin
     ) {
       return;
     }
 
+    const tsumoUid = match.currentTsumo.uid;
     const timer = setTimeout(() => {
-      setMatch((prev) => {
-        if (
-          !prev ||
-          prev.phase !== 'player_action' ||
-          prev.currentTurnSeat !== 0 ||
-          !prev.players[0].isRiichi ||
-          !prev.currentTsumo
-        ) {
-          return prev;
-        }
-        return executeWashizuDiscard(prev, 0, prev.currentTsumo.uid, false, {
-          autoSort,
-          humanNoCall: noCall,
-        });
+      dispatchPlayerAction({
+        kind: 'discard',
+        discardUid: tsumoUid,
+        declareRiichi: false,
+        autoSort,
+        noCall,
       });
     }, 420);
 
     return () => clearTimeout(timer);
-  }, [match, humanTsumoWin, autoSort, noCall]);
+  }, [match, mySeat, humanTsumoWin, autoSort, noCall, dispatchPlayerAction]);
+
+  // オンライン対人戦時、自分の「鳴きなし」がONなら鳴き確認（ロン除く）を自動スルー
+  useEffect(() => {
+    if (
+      !match ||
+      match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat ||
+      !noCall ||
+      match.humanCalls?.canRon
+    ) {
+      return;
+    }
+    dispatchPlayerAction({ kind: 'skip_call', noCall: true });
+  }, [match, mySeat, noCall, dispatchPlayerAction]);
 
   // 待ち牌プレビュー
   const waitPreview: { label: string; waits: TileTypeId[] } = useMemo(() => {
     if (!match) return { label: '待ち', waits: [] };
-    const human = match.players[0];
+    const human = match.players[mySeat];
 
     if (
       match.phase === 'player_action' &&
-      match.currentTurnSeat === 0 &&
+      match.currentTurnSeat === mySeat &&
       selectedUid
     ) {
       const allTiles = match.currentTsumo
@@ -549,27 +715,86 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
       label: '待ち',
       waits: getWashizuPlayerWaits(human.hand, human.melds.length),
     };
-  }, [match, selectedUid]);
+  }, [match, mySeat, selectedUid]);
 
   const canDeclareRiichiNow = useMemo(() => {
     if (
       !match ||
       match.phase !== 'player_action' ||
-      match.currentTurnSeat !== 0 ||
+      match.currentTurnSeat !== mySeat ||
       !match.currentTsumo
     ) {
       return false;
     }
-    const human = match.players[0];
+    const human = match.players[mySeat];
     if (human.melds.length > 0 || human.isRiichi || human.score < 1000) return false;
     const all14 = [...human.hand, match.currentTsumo];
     return all14.some((c) => {
       const rem13 = all14.filter((t) => t.uid !== c.uid);
       return getWashizuPlayerWaits(rem13, 0).length > 0;
     });
-  }, [match]);
+  }, [match, mySeat]);
+
+  const handleJoinOnlineRoom = useCallback(() => {
+    const pass = onlinePassphrase.trim();
+    if (!pass) return;
+    onlineRoomRef.current?.leave();
+    setMatch(null);
+    setParticipants([]);
+    const conn = connectOnlineRoom({
+      passphrase: pass,
+      playerName: onlineNickname.trim() || 'プレイヤー',
+      onParticipantsChange: (list) => setParticipants(list),
+      onStatusChange: (st) => setOnlineStatus(st),
+      onEvent: (ev: RoomEvent) => {
+        if (ev.type === 'state_sync') {
+          if (!isOnlineHostRef.current) {
+            setMatch(ev.state);
+          }
+        } else if (ev.type === 'player_action') {
+          if (isOnlineHostRef.current) {
+            setMatch((prev) =>
+              prev ? applyOnlinePlayerAction(prev, ev.seat, ev.action) : prev
+            );
+          }
+        }
+      },
+    });
+    setOnlineRoom(conn);
+  }, [onlinePassphrase, onlineNickname]);
+
+  const handleLeaveOnlineRoom = useCallback(() => {
+    onlineRoomRef.current?.leave();
+    setOnlineRoom(null);
+    setParticipants([]);
+    setOnlineStatus('idle');
+    setMatch(null);
+  }, []);
+
+  const handleStartOnlineMatch = useCallback(() => {
+    if (!onlineRoom || !isOnlineHost) return;
+    const humanSeats: SeatIndex[] = [];
+    const playerNames: Partial<Record<SeatIndex, string>> = {};
+    participants.slice(0, 4).forEach((p, idx) => {
+      const s = idx as SeatIndex;
+      humanSeats.push(s);
+      playerNames[s] = p.name;
+    });
+    const initial = initWashizuMatch(undefined, { humanSeats, playerNames });
+    setMatch(initial);
+    setSelectedUid(null);
+    setRiichiArmed(false);
+    setChiPickerOpen(false);
+    setLastSavedPaifuId(null);
+  }, [onlineRoom, isOnlineHost, participants]);
 
   const handleStartMatch = useCallback((seed?: string) => {
+    if (onlineRoomRef.current) {
+      onlineRoomRef.current.leave();
+      setOnlineRoom(null);
+      setParticipants([]);
+      setOnlineStatus('idle');
+    }
     setMatch(initWashizuMatch(seed));
     setSelectedUid(null);
     setRiichiArmed(false);
@@ -578,29 +803,35 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   }, []);
 
   const handleRestartMatch = useCallback(() => {
+    if (onlineRoom) {
+      dispatchPlayerAction({ kind: 'restart' });
+      setSelectedUid(null);
+      setRiichiArmed(false);
+      setChiPickerOpen(false);
+      return;
+    }
     handleStartMatch(match?.seed);
-  }, [handleStartMatch, match?.seed]);
+  }, [onlineRoom, dispatchPlayerAction, handleStartMatch, match?.seed]);
 
   const handleDiscardTile = (uid: string) => {
-    if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== 0) return;
-    const human = match.players[0];
+    if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== mySeat) return;
+    const human = match.players[mySeat];
     if (human.isRiichi && match.currentTsumo && uid !== match.currentTsumo.uid) return;
 
-    setMatch((prev) =>
-      prev
-        ? executeWashizuDiscard(prev, 0, uid, riichiArmed, {
-            autoSort,
-            humanNoCall: noCall,
-          })
-        : prev
-    );
+    dispatchPlayerAction({
+      kind: 'discard',
+      discardUid: uid,
+      declareRiichi: riichiArmed,
+      autoSort,
+      noCall,
+    });
     setSelectedUid(null);
     setRiichiArmed(false);
   };
 
   const handleTileClick = (uid: string) => {
-    if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== 0) return;
-    const human = match.players[0];
+    if (!match || match.phase !== 'player_action' || match.currentTurnSeat !== mySeat) return;
+    const human = match.players[mySeat];
     if (human.isRiichi) return;
 
     if (oneClickDiscard && !riichiArmed) {
@@ -615,7 +846,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   };
 
   const handleTileDragStart = (uid: string) => {
-    if (autoSort || !match || match.players[0].isRiichi) return;
+    if (autoSort || !match || match.players[mySeat].isRiichi) return;
     setDraggingUid(uid);
   };
 
@@ -630,9 +861,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const handleTileDrop = (e: React.DragEvent, targetUid: string) => {
     e.preventDefault();
     if (!autoSort && draggingUid && draggingUid !== targetUid) {
-      setMatch((prev) =>
-        prev ? reorderWashizuHand(prev, 0, draggingUid, targetUid) : prev
-      );
+      dispatchPlayerAction({
+        kind: 'reorder',
+        fromUid: draggingUid,
+        toUid: targetUid,
+      });
     }
     setDraggingUid(null);
     setDragOverUid(null);
@@ -646,13 +879,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const handleHumanTsumo = () => {
     if (!match || !humanTsumoWin || !match.currentTsumo) return;
     confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
-    setMatch(applyWashizuAgari(match, 0, null, match.currentTsumo, humanTsumoWin));
+    dispatchPlayerAction({ kind: 'tsumo' });
   };
 
   const handleHumanRon = () => {
     if (
       !match ||
       match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat ||
       !match.humanCalls?.canRon ||
       !match.lastDiscard
     ) {
@@ -660,40 +894,58 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     }
     confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
     setChiPickerOpen(false);
-    setMatch(
-      applyWashizuAgari(
-        match,
-        0,
-        match.lastDiscard.seat,
-        match.lastDiscard.tile,
-        match.humanCalls.canRon
-      )
-    );
+    dispatchPlayerAction({ kind: 'ron' });
   };
 
   const handleHumanPon = () => {
-    if (!match || match.phase !== 'call_prompt' || !match.humanCalls?.canPon) return;
+    if (
+      !match ||
+      match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat ||
+      !match.humanCalls?.canPon
+    ) {
+      return;
+    }
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'pon', undefined, autoSort));
+    dispatchPlayerAction({ kind: 'pon', autoSort });
   };
 
   const handleHumanKan = () => {
-    if (!match || match.phase !== 'call_prompt' || !match.humanCalls?.canDaiminkan) return;
+    if (
+      !match ||
+      match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat ||
+      !match.humanCalls?.canDaiminkan
+    ) {
+      return;
+    }
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'daiminkan', undefined, autoSort));
+    dispatchPlayerAction({ kind: 'daiminkan', autoSort });
   };
 
   const handleHumanChi = (opt: ChiOption) => {
-    if (!match || match.phase !== 'call_prompt') return;
+    if (
+      !match ||
+      match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat
+    ) {
+      return;
+    }
     setChiPickerOpen(false);
-    setMatch(executeCall(match, 0, 'chi', opt, autoSort));
+    dispatchPlayerAction({ kind: 'chi', option: opt, autoSort });
   };
 
   const handleSkipCall = () => {
-    if (!match || match.phase !== 'call_prompt' || !match.lastDiscard) return;
+    if (
+      !match ||
+      match.phase !== 'call_prompt' ||
+      (match.callPromptSeat ?? 0) !== mySeat ||
+      !match.lastDiscard
+    ) {
+      return;
+    }
     setChiPickerOpen(false);
-    const nextSeat = ((match.lastDiscard.seat + 1) % 4) as SeatIndex;
-    setMatch(advanceWashizuDraw(match, nextSeat));
+    dispatchPlayerAction({ kind: 'skip_call', noCall });
   };
 
   const handleNextRound = () => {
@@ -701,7 +953,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     setSelectedUid(null);
     setRiichiArmed(false);
     setChiPickerOpen(false);
-    setMatch(proceedWashizuNextRound(match));
+    dispatchPlayerAction({ kind: 'next_round' });
   };
 
   // === ロビー画面（対局開始前） ===
@@ -799,7 +1051,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             {/* 合言葉シード対局（友人と同じ配牌でスコア対決） */}
             <div className="flex flex-wrap items-center justify-between gap-2 bg-black/20 border border-emerald-900/50 rounded-lg px-4 py-2.5 text-xs">
               <span className="text-emerald-100/90 font-bold">
-                合言葉対局（同じ合言葉で同じ配牌・同じ牌山をプレイ）：
+                合言葉ソロ（同じ合言葉で同じ配牌・同じ牌山をプレイ）：
               </span>
               <div className="flex items-center gap-2">
                 <input
@@ -817,9 +1069,123 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   }
                   className="px-3.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
                 >
-                  合言葉で開始
+                  ソロで開始
                 </button>
               </div>
+            </div>
+
+            {/* オンライン合言葉対戦（知っている人だけとマッチング＋不足分CPU補充） */}
+            <div className="bg-black/30 border-2 border-amber-400/60 rounded-lg p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-amber-300" />
+                  <span className="font-bold text-sm text-amber-300">
+                    合言葉オンライン対戦（対人戦＋CPU自動補充）
+                  </span>
+                </div>
+                <span className="text-[11px] text-emerald-100/80">
+                  同じ合言葉を入力した仲間だけで対戦。4人未満でも不足分はCPUが入ります
+                </span>
+              </div>
+
+              {!onlineRoom ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={onlineNickname}
+                    onChange={(e) => setOnlineNickname(e.target.value)}
+                    maxLength={12}
+                    placeholder="あなたの名前"
+                    className="px-3 py-1.5 rounded bg-black/40 border border-emerald-700 text-white text-xs w-36 focus:outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="text"
+                    value={onlinePassphrase}
+                    onChange={(e) => setOnlinePassphrase(e.target.value)}
+                    maxLength={24}
+                    placeholder="合言葉（例: sakurai-4）"
+                    className="px-3 py-1.5 rounded bg-black/40 border border-emerald-700 text-white text-xs w-48 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={!onlinePassphrase.trim()}
+                    onClick={handleJoinOnlineRoom}
+                    className="px-4 py-1.5 rounded bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs transition"
+                  >
+                    合言葉ルームへ入室
+                  </button>
+                </div>
+              ) : (
+                <div className="bg-black/35 border border-emerald-800 rounded-lg p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
+                        合言葉: {onlineRoom.roomKey}
+                      </span>
+                      <span className="text-[11px] text-emerald-200">
+                        {onlineRoom.mode === 'supabase'
+                          ? 'オンライン同期中'
+                          : 'ローカル別タブ同期中（同ブラウザ別タブでテスト可）'}
+                      </span>
+                      <span className="text-[11px] text-white/70">
+                        ({onlineStatus === 'connected' ? '接続済み' : '接続中...'})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLeaveOnlineRoom}
+                      className="px-3 py-1 rounded bg-stone-700 hover:bg-stone-600 text-white font-bold"
+                    >
+                      退室する
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {([0, 1, 2, 3] as SeatIndex[]).map((seatIdx) => {
+                      const p = participants[seatIdx];
+                      const isMe = p?.clientId === onlineRoom.clientId;
+                      return (
+                        <div
+                          key={seatIdx}
+                          className={`p-2 rounded border ${
+                            p
+                              ? isMe
+                                ? 'bg-emerald-900/60 border-amber-400'
+                                : 'bg-emerald-950/70 border-emerald-700'
+                              : 'bg-black/30 border-white/10 text-white/50'
+                          }`}
+                        >
+                          <p className="text-[10px] font-bold text-amber-300">
+                            {['東家 (ホスト)', '南家', '西家', '北家'][seatIdx]}
+                          </p>
+                          <p className="font-bold truncate">
+                            {p ? `${p.name}${isMe ? ' (あなた)' : ''}` : 'CPU（自動補充）'}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-emerald-100/80">
+                      参加中: {participants.length}人 / 4人（CPU {4 - participants.length}体）
+                    </span>
+                    {isOnlineHost ? (
+                      <button
+                        type="button"
+                        onClick={handleStartOnlineMatch}
+                        className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow"
+                      >
+                        このメンバーで対局開始（空席はCPU補充）
+                      </button>
+                    ) : (
+                      <span className="text-amber-300 font-bold">
+                        ホスト（{participants[0]?.name ?? '東家'}）が対局を開始するのを待っています…
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -827,22 +1193,25 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
     );
   }
 
-  const human = match.players[0];
-  const shimo = match.players[1]; // 右
-  const toimen = match.players[2]; // 上
-  const kami = match.players[3]; // 左
+  const shimoSeat = ((mySeat + 1) % 4) as SeatIndex;
+  const toimenSeat = ((mySeat + 2) % 4) as SeatIndex;
+  const kamiSeat = ((mySeat + 3) % 4) as SeatIndex;
+
+  const human = match.players[mySeat];
+  const shimo = match.players[shimoSeat]; // 右
+  const toimen = match.players[toimenSeat]; // 上
+  const kami = match.players[kamiSeat]; // 左
   const remainingDraws = Math.max(0, match.deadWallEndIndex - match.wallIndex);
   const lastDiscardUid = match.lastDiscard?.tile.uid;
 
   const sortedStandings = [...match.players].sort((a, b) => b.score - a.score);
-  const humanRank = sortedStandings.findIndex((p) => p.seat === 0) + 1;
+  const humanRank = sortedStandings.findIndex((p) => p.seat === mySeat) + 1;
 
   const isCallPrompt =
-    match.phase === 'call_prompt' && Boolean(match.humanCalls) && Boolean(match.lastDiscard);
-  const showActionButtons =
-    isCallPrompt ||
-    canDeclareRiichiNow ||
-    (Boolean(humanTsumoWin) && match.phase === 'player_action');
+    match.phase === 'call_prompt' &&
+    (match.callPromptSeat ?? 0) === mySeat &&
+    Boolean(match.humanCalls) &&
+    Boolean(match.lastDiscard);
 
   return (
     <div
@@ -857,6 +1226,11 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold">
             東{match.kyoku}局 {match.honba}本場
           </span>
+          {onlineRoom && (
+            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px]">
+              対人戦: {onlineRoom.roomKey}
+            </span>
+          )}
           {match.seed && (
             <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
               {match.seed}
@@ -864,15 +1238,19 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           )}
           <span className="text-stone-600 hidden sm:inline">
             {match.phase === 'player_action'
-              ? human.isRiichi
-                ? '立直中（自動ツモ切り）'
-                : match.currentTsumo
-                ? 'あなたのツモ番'
-                : '鳴き後：打牌選択'
+              ? match.currentTurnSeat === mySeat
+                ? human.isRiichi
+                  ? '立直中（自動ツモ切り）'
+                  : match.currentTsumo
+                  ? 'あなたのツモ番'
+                  : '鳴き後：打牌選択'
+                : `${match.players[match.currentTurnSeat].name} 思考中`
               : match.phase === 'cpu_thinking'
               ? `${match.players[match.currentTurnSeat].name} 思考中`
               : match.phase === 'call_prompt'
-              ? '鳴き・ロン選択'
+              ? isCallPrompt
+                ? '鳴き・ロン選択'
+                : `${match.players[match.callPromptSeat ?? 0].name} 確認中`
               : '局終了'}
           </span>
         </div>
@@ -903,9 +1281,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           {!autoSort && (
             <button
               type="button"
-              onClick={() =>
-                setMatch((prev) => (prev ? sortPlayerHandManually(prev, 0) : prev))
-              }
+              onClick={() => dispatchPlayerAction({ kind: 'sort_manual' })}
               className="px-2.5 py-1 rounded bg-[#146c3f] hover:bg-[#0f5430] text-white font-bold"
             >
               手動理牌
@@ -1001,7 +1377,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             }`}
           >
             <span className="font-bold text-[#e0b868]">
-              {getWashizuSeatWindLabel(2, match.dealerSeat)}
+              {getWashizuSeatWindLabel(toimenSeat, match.dealerSeat)}
             </span>
             <span className="font-bold text-[#f7f5eb]">{toimen.name}</span>
             <span className="font-bold text-[#e0b868]">
@@ -1037,7 +1413,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               }`}
             >
               <span className="font-bold text-[#e0b868]">
-                {getWashizuSeatWindLabel(3, match.dealerSeat)}
+                {getWashizuSeatWindLabel(kamiSeat, match.dealerSeat)}
               </span>
               <span className="font-bold text-[#f7f5eb]">{kami.name}</span>
               <span className="font-bold text-[#e0b868]">
@@ -1084,8 +1460,8 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               {/* 卓中央コンパス（等幅数字 tabular-nums） */}
               <div className="w-[136px] sm:w-[158px] h-[168px] sm:h-[174px] bg-[#14171a] border-2 border-[#e0b868]/60 p-2 flex flex-col justify-between text-center tabular-nums">
                 <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
-                  <span className={match.currentTurnSeat === 2 ? 'text-[#e0b868] font-bold' : ''}>
-                    対:{getWashizuSeatWindLabel(2, match.dealerSeat)}
+                  <span className={match.currentTurnSeat === toimenSeat ? 'text-[#e0b868] font-bold' : ''}>
+                    対:{getWashizuSeatWindLabel(toimenSeat, match.dealerSeat)}
                   </span>
                   <span className="text-[#f7f5eb] font-bold">残 {remainingDraws}</span>
                 </div>
@@ -1106,14 +1482,14 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 </div>
 
                 <div className="text-[10px] flex items-center justify-between text-[#9ca3af]">
-                  <span className={match.currentTurnSeat === 3 ? 'text-[#e0b868] font-bold' : ''}>
-                    上:{getWashizuSeatWindLabel(3, match.dealerSeat)}
+                  <span className={match.currentTurnSeat === kamiSeat ? 'text-[#e0b868] font-bold' : ''}>
+                    上:{getWashizuSeatWindLabel(kamiSeat, match.dealerSeat)}
                   </span>
-                  <span className={match.currentTurnSeat === 0 ? 'text-[#e0b868] font-bold' : ''}>
-                    自:{getWashizuSeatWindLabel(0, match.dealerSeat)} {human.score.toLocaleString()}
+                  <span className={match.currentTurnSeat === mySeat ? 'text-[#e0b868] font-bold' : ''}>
+                    自:{getWashizuSeatWindLabel(mySeat, match.dealerSeat)} {human.score.toLocaleString()}
                   </span>
-                  <span className={match.currentTurnSeat === 1 ? 'text-[#e0b868] font-bold' : ''}>
-                    下:{getWashizuSeatWindLabel(1, match.dealerSeat)}
+                  <span className={match.currentTurnSeat === shimoSeat ? 'text-[#e0b868] font-bold' : ''}>
+                    下:{getWashizuSeatWindLabel(shimoSeat, match.dealerSeat)}
                   </span>
                 </div>
               </div>
@@ -1144,7 +1520,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               }`}
             >
               <span className="font-bold text-[#e0b868]">
-                {getWashizuSeatWindLabel(1, match.dealerSeat)}
+                {getWashizuSeatWindLabel(shimoSeat, match.dealerSeat)}
               </span>
               <span className="font-bold text-[#f7f5eb]">{shimo.name}</span>
               <span className="font-bold text-[#e0b868]">
@@ -1292,7 +1668,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           <div className="h-10 flex items-center justify-between px-2 bg-[#14171a]/85 border border-white/10">
             <div className="flex items-center gap-2 text-xs tabular-nums">
               <span className="px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold">
-                {getWashizuSeatWindLabel(0, match.dealerSeat)}家
+                {getWashizuSeatWindLabel(mySeat, match.dealerSeat)}家
               </span>
               <span className="font-bold text-[#f7f5eb]">
                 {human.name}：{human.score.toLocaleString()}点
@@ -1352,7 +1728,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                       selected={selectedUid === tile.uid}
                       disabled={
                         match.phase !== 'player_action' ||
-                        match.currentTurnSeat !== 0 ||
+                        match.currentTurnSeat !== mySeat ||
                         human.isRiichi
                       }
                       onClick={() => handleTileClick(tile.uid)}
@@ -1360,7 +1736,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   </div>
                 );
               })}
-              {match.currentTurnSeat === 0 && match.currentTsumo && (
+              {match.currentTurnSeat === mySeat && match.currentTsumo && (
                 <div
                   key={match.currentTsumo.uid}
                   draggable={!autoSort && !human.isRiichi}
@@ -1448,7 +1824,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <p className="text-[11px] font-bold text-[#e0b868]">
                   黒牌オープン（金枠が非公開だった黒牌）
                 </p>
-                {([1, 2, 3] as SeatIndex[]).map((seat) => {
+                {[shimoSeat, toimenSeat, kamiSeat].map((seat) => {
                   const opp = match.players[seat];
                   return (
                     <div key={seat} className="flex flex-wrap items-center gap-1.5">
@@ -1536,7 +1912,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                   <div
                     key={p.seat}
                     className={`p-2.5 border ${
-                      p.seat === 0
+                      p.seat === mySeat
                         ? 'bg-[#1e5631]/40 border-[#e0b868]'
                         : 'bg-[#22252b] border-[#363a44]'
                     }`}

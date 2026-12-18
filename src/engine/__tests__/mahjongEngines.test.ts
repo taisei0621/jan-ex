@@ -31,6 +31,7 @@ import {
   initWashizuMatch,
   proceedWashizuNextRound,
   reorderWashizuHand,
+  skipHumanCall,
 } from '@/engine/washizuMatchEngine';
 import { computeDerivedStats, INITIAL_PLAYER_STATS } from '@/lib/playerStats';
 
@@ -413,6 +414,44 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
     const reordered = reorderWashizuHand(match, 0, tsumo.uid, hand[2].uid);
     expect(reordered.players[0].hand[2].uid).toBe(tsumo.uid);
     expect(reordered.currentTsumo?.uid).toBe(hand[hand.length - 1].uid);
+  });
+
+  it('対人戦（複数人間席＋不足分CPU補充）で他人間席への鳴き確認とスルー遷移が正しく動作する', () => {
+    const match = initWashizuMatch('multiplayer-test', {
+      humanSeats: [0, 1],
+      playerNames: { 0: 'ホスト', 1: 'ゲスト' },
+    });
+    expect(match.players[0].isHuman).toBe(true);
+    expect(match.players[1].isHuman).toBe(true);
+    expect(match.players[2].isHuman).toBe(false);
+    expect(match.players[3].isHuman).toBe(false);
+    expect(match.players[0].name).toBe('ホスト');
+    expect(match.players[1].name).toBe('ゲスト');
+
+    // seat 0 が白を捨てて、seat 1 (ゲスト人間) が白を2枚持っている場合に callPromptSeat === 1 になる
+    const testState = {
+      ...match,
+      currentTurnSeat: 0 as const,
+      currentTsumo: { uid: 'drop-white', typeId: 31 },
+      players: match.players.map((p, idx) =>
+        idx === 1
+          ? {
+              ...p,
+              hand: makeTiles([0, 1, 2, 10, 11, 12, 18, 19, 20, 22, 22, 31, 31]),
+            }
+          : p
+      ) as typeof match.players,
+    };
+
+    const afterDiscard = executeWashizuDiscard(testState, 0, 'drop-white', false);
+    expect(afterDiscard.phase).toBe('call_prompt');
+    expect(afterDiscard.callPromptSeat).toBe(1);
+    expect(afterDiscard.humanCalls?.canPon).toBe(true);
+
+    // スルーすると次の人間席(1)のツモ番へ進む
+    const afterSkip = skipHumanCall(afterDiscard);
+    expect(afterSkip.phase).toBe('player_action');
+    expect(afterSkip.currentTurnSeat).toBe(1);
   });
 });
 

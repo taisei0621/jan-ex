@@ -78,6 +78,8 @@ export interface WashizuMatchState {
   currentTsumo: TileInstance | null; // 鳴き直後は null（打牌待ち）
   lastDiscard: { seat: SeatIndex; tile: TileInstance } | null;
   humanCalls: AvailableCalls | null;
+  callPromptSeat?: SeatIndex | null;
+  pendingCallSeats?: SeatIndex[];
   phase:
     | 'player_action'
     | 'cpu_thinking'
@@ -148,57 +150,46 @@ function shuffleWall(deck: TileInstance[], rng: () => number = Math.random): Til
  * 透明牌麻雀 4人対局（東風戦 25,000点持ち）を初期化
  * seed を指定すると全員同じ配牌・同じ牌山（デイリーお題／同条件対戦）になる
  */
-export function initWashizuMatch(seed?: string): WashizuMatchState {
-  const players: [
+export function initWashizuMatch(
+  seed?: string,
+  options?: {
+    humanSeats?: SeatIndex[];
+    playerNames?: Partial<Record<SeatIndex, string>>;
+  }
+): WashizuMatchState {
+  const humanSet = new Set<SeatIndex>(options?.humanSeats ?? [0]);
+  const defaultCpuNames: Record<SeatIndex, string> = {
+    0: 'CPU 東',
+    1: 'CPU 下家',
+    2: 'CPU 対面',
+    3: 'CPU 上家',
+  };
+  const isSingleHuman =
+    humanSet.size === 1 && humanSet.has(0) && !options?.playerNames?.[0];
+
+  const players = ([0, 1, 2, 3] as SeatIndex[]).map((seat) => {
+    const isHuman = humanSet.has(seat);
+    const defaultName = isHuman
+      ? isSingleHuman
+        ? 'あなた'
+        : `プレイヤー${seat + 1}`
+      : defaultCpuNames[seat];
+    return {
+      seat,
+      name: options?.playerNames?.[seat]?.trim() || defaultName,
+      isHuman,
+      score: 25000,
+      hand: [],
+      melds: [],
+      discards: [],
+      isRiichi: false,
+      riichiTurn: null,
+    };
+  }) as unknown as [
     WashizuPlayerState,
     WashizuPlayerState,
     WashizuPlayerState,
     WashizuPlayerState
-  ] = [
-    {
-      seat: 0,
-      name: 'あなた',
-      isHuman: true,
-      score: 25000,
-      hand: [],
-      melds: [],
-      discards: [],
-      isRiichi: false,
-      riichiTurn: null,
-    },
-    {
-      seat: 1,
-      name: 'CPU 下家',
-      isHuman: false,
-      score: 25000,
-      hand: [],
-      melds: [],
-      discards: [],
-      isRiichi: false,
-      riichiTurn: null,
-    },
-    {
-      seat: 2,
-      name: 'CPU 対面',
-      isHuman: false,
-      score: 25000,
-      hand: [],
-      melds: [],
-      discards: [],
-      isRiichi: false,
-      riichiTurn: null,
-    },
-    {
-      seat: 3,
-      name: 'CPU 上家',
-      isHuman: false,
-      score: 25000,
-      hand: [],
-      melds: [],
-      discards: [],
-      isRiichi: false,
-      riichiTurn: null,
-    },
   ];
 
   return setupWashizuRound({
@@ -287,7 +278,9 @@ export function setupWashizuRound(params: {
     currentTsumo: firstTsumo,
     lastDiscard: null,
     humanCalls: null,
-    phase: params.dealerSeat === 0 ? 'player_action' : 'cpu_thinking',
+    callPromptSeat: null,
+    pendingCallSeats: [],
+    phase: nextPlayers[params.dealerSeat].isHuman ? 'player_action' : 'cpu_thinking',
     roundResult: null,
     turnCount: 1,
     seed: params.seed,
@@ -1221,7 +1214,7 @@ export function executeCall(
   const usedSet = new Set(usedHandTiles.map((t) => t.uid));
   const nextHand = arrangeHandAfterAction(
     caller.hand.filter((t) => !usedSet.has(t.uid)),
-    callerSeat === 0 ? autoSort : true,
+    caller.isHuman ? autoSort : true,
     caller.deceptiveOrder
   );
   const newMeld: Meld = {
@@ -1261,7 +1254,9 @@ export function executeCall(
       currentTsumo: rinshan,
       lastDiscard: null,
       humanCalls: null,
-      phase: callerSeat === 0 ? 'player_action' : 'cpu_thinking',
+      callPromptSeat: null,
+      pendingCallSeats: [],
+      phase: nextPlayers[callerSeat].isHuman ? 'player_action' : 'cpu_thinking',
     };
   }
 
@@ -1273,7 +1268,9 @@ export function executeCall(
     currentTsumo: null,
     lastDiscard: null,
     humanCalls: null,
-    phase: callerSeat === 0 ? 'player_action' : 'cpu_thinking',
+    callPromptSeat: null,
+    pendingCallSeats: [],
+    phase: nextPlayers[callerSeat].isHuman ? 'player_action' : 'cpu_thinking',
   };
 }
 
@@ -1508,12 +1505,133 @@ export function applyWashizuRyuukyoku(
   };
 }
 
+function resolveCpuCallsOrAdvanceDraw(
+  baseAfterDiscard: WashizuMatchState,
+  discardSeat: SeatIndex
+): WashizuMatchState {
+  if (!baseAfterDiscard.lastDiscard) {
+    return advanceWashizuDraw(baseAfterDiscard, ((discardSeat + 1) % 4) as SeatIndex);
+  }
+  const discarded = baseAfterDiscard.lastDiscard.tile;
+
+  // CPUのロンチェック（人間が誰もロンしなかった場合）
+  for (let offset = 1; offset <= 3; offset++) {
+    const checkSeat = ((discardSeat + offset) % 4) as SeatIndex;
+    const player = baseAfterDiscard.players[checkSeat];
+    if (player.isHuman) continue;
+    const calls = getAvailableCallsForPlayer(
+      baseAfterDiscard,
+      checkSeat,
+      discardSeat,
+      discarded
+    );
+    if (calls.canRon && (player.isRiichi || calls.canRon.points >= 5200)) {
+      return applyWashizuAgari(
+        baseAfterDiscard,
+        checkSeat,
+        discardSeat,
+        discarded,
+        calls.canRon
+      );
+    }
+  }
+
+  // CPUの鳴き判断（役牌ポン・テンパイ前進時のポン・チー）
+  for (let offset = 1; offset <= 3; offset++) {
+    const checkSeat = ((discardSeat + offset) % 4) as SeatIndex;
+    const cpu = baseAfterDiscard.players[checkSeat];
+    if (cpu.isHuman) continue;
+    const cpuCalls = getAvailableCallsForPlayer(
+      baseAfterDiscard,
+      checkSeat,
+      discardSeat,
+      discarded
+    );
+    const tid = discarded.typeId;
+    const isYakuhai =
+      tid >= 31 ||
+      tid === baseAfterDiscard.roundWind ||
+      tid === getWashizuSeatWind(checkSeat, baseAfterDiscard.dealerSeat);
+
+    if (cpuCalls.canPon && (isYakuhai || cpu.melds.length > 0)) {
+      return executeCall(baseAfterDiscard, checkSeat, 'pon');
+    }
+
+    const hasYakuhaiMeld = cpu.melds.some((m) => {
+      const mTid = m.tiles[0].typeId;
+      return (
+        mTid >= 31 ||
+        mTid === baseAfterDiscard.roundWind ||
+        mTid === getWashizuSeatWind(checkSeat, baseAfterDiscard.dealerSeat)
+      );
+    });
+    if (cpuCalls.chiOptions.length > 0 && hasYakuhaiMeld) {
+      const curShanten = calculateShanten(toCountArray(cpu.hand), cpu.melds.length);
+      for (const opt of cpuCalls.chiOptions) {
+        const after = executeCall(baseAfterDiscard, checkSeat, 'chi', opt);
+        const afterShanten = calculateShanten(
+          toCountArray(after.players[checkSeat].hand),
+          after.players[checkSeat].melds.length
+        );
+        if (afterShanten < curShanten) {
+          return after;
+        }
+      }
+    }
+  }
+
+  return advanceWashizuDraw(baseAfterDiscard, ((discardSeat + 1) % 4) as SeatIndex);
+}
+
+export function skipHumanCall(
+  state: WashizuMatchState,
+  noCallSeats: SeatIndex[] = []
+): WashizuMatchState {
+  if (state.phase !== 'call_prompt' || !state.lastDiscard) return state;
+  const noCallSet = new Set(noCallSeats);
+  const queue = state.pendingCallSeats ?? [];
+  const { seat: discardSeat, tile: discarded } = state.lastDiscard;
+
+  for (let i = 0; i < queue.length; i++) {
+    const nextCheckSeat = queue[i];
+    const rawCalls = getAvailableCallsForPlayer(
+      state,
+      nextCheckSeat,
+      discardSeat,
+      discarded
+    );
+    const filteredCalls: AvailableCalls = noCallSet.has(nextCheckSeat)
+      ? { canRon: rawCalls.canRon, canPon: false, canDaiminkan: false, chiOptions: [] }
+      : rawCalls;
+
+    if (
+      filteredCalls.canRon ||
+      filteredCalls.canPon ||
+      filteredCalls.canDaiminkan ||
+      filteredCalls.chiOptions.length > 0
+    ) {
+      return {
+        ...state,
+        humanCalls: filteredCalls,
+        callPromptSeat: nextCheckSeat,
+        pendingCallSeats: queue.slice(i + 1),
+        phase: 'call_prompt',
+      };
+    }
+  }
+
+  return resolveCpuCallsOrAdvanceDraw(
+    { ...state, humanCalls: null, callPromptSeat: null, pendingCallSeats: [] },
+    discardSeat
+  );
+}
+
 export function executeWashizuDiscard(
   state: WashizuMatchState,
   seat: SeatIndex,
   discardUid: string,
   declareRiichi = false,
-  options: { autoSort?: boolean; humanNoCall?: boolean } = {}
+  options: { autoSort?: boolean; humanNoCall?: boolean; noCallSeats?: SeatIndex[] } = {}
 ): WashizuMatchState {
   const player = state.players[seat];
   const allTiles = state.currentTsumo
@@ -1522,7 +1640,7 @@ export function executeWashizuDiscard(
   const discarded = allTiles.find((t) => t.uid === discardUid);
   if (!discarded) return state;
 
-  const shouldAutoSort = seat === 0 ? options.autoSort ?? true : true;
+  const shouldAutoSort = player.isHuman ? (options.autoSort ?? true) : true;
   const nextHand = arrangeHandAfterAction(
     allTiles.filter((t) => t.uid !== discardUid),
     shouldAutoSort,
@@ -1574,9 +1692,17 @@ export function executeWashizuDiscard(
     lastDiscard: { seat, tile: discarded },
   };
 
-  // 1. ロン優先チェック（全他家）
+  const noCallSet = new Set<SeatIndex>(options.noCallSeats ?? []);
+  if (options.humanNoCall) noCallSet.add(0);
+
+  // 1. ロン優先で人間・CPUの呼び出し可能席を収集
+  const ronHumanSeats: SeatIndex[] = [];
+  const meldHumanSeats: SeatIndex[] = [];
+
   for (let offset = 1; offset <= 3; offset++) {
     const checkSeat = ((seat + offset) % 4) as SeatIndex;
+    const targetPlayer = baseAfterDiscard.players[checkSeat];
+    if (!targetPlayer.isHuman) continue;
     const calls = getAvailableCallsForPlayer(
       baseAfterDiscard,
       checkSeat,
@@ -1584,88 +1710,75 @@ export function executeWashizuDiscard(
       discarded
     );
     if (calls.canRon) {
-      if (checkSeat === 0) {
-        return {
-          ...baseAfterDiscard,
-          humanCalls: calls,
-          phase: 'call_prompt',
-        };
-      }
-      if (baseAfterDiscard.players[checkSeat].isRiichi || calls.canRon.points >= 5200) {
-        return applyWashizuAgari(
-          baseAfterDiscard,
-          checkSeat,
-          seat,
-          discarded,
-          calls.canRon
-        );
-      }
+      ronHumanSeats.push(checkSeat);
+    } else if (
+      !noCallSet.has(checkSeat) &&
+      (calls.canPon || calls.canDaiminkan || calls.chiOptions.length > 0)
+    ) {
+      meldHumanSeats.push(checkSeat);
     }
   }
 
-  // 2. 人間の鳴き（ポン・チー・カン）チェック（鳴きなしモード時は自動スキップ）
-  if (seat !== 0 && !options.humanNoCall) {
-    const humanCalls = getAvailableCallsForPlayer(
+  // ロンできる人間がいれば最優先（スルー時は次のロン人間、その次に鳴き可能人間へ）
+  if (ronHumanSeats.length > 0) {
+    const firstSeat = ronHumanSeats[0];
+    const firstCalls = getAvailableCallsForPlayer(
       baseAfterDiscard,
-      0,
+      firstSeat,
       seat,
       discarded
     );
-    if (humanCalls.canPon || humanCalls.canDaiminkan || humanCalls.chiOptions.length > 0) {
-      return {
-        ...baseAfterDiscard,
-        humanCalls,
-        phase: 'call_prompt',
-      };
-    }
+    return {
+      ...baseAfterDiscard,
+      humanCalls: firstCalls,
+      callPromptSeat: firstSeat,
+      pendingCallSeats: [...ronHumanSeats.slice(1), ...meldHumanSeats],
+      phase: 'call_prompt',
+    };
   }
 
-  // 3. CPUの鳴き判断（役牌ポン・タンヤオ/テンパイ前進時のポン・チー）
+  // ロンできる人間がいない場合、CPUがロン条件を満たせば即ロン
   for (let offset = 1; offset <= 3; offset++) {
     const checkSeat = ((seat + offset) % 4) as SeatIndex;
-    if (checkSeat === 0) continue;
-    const cpu = baseAfterDiscard.players[checkSeat];
-    const cpuCalls = getAvailableCallsForPlayer(
+    const targetPlayer = baseAfterDiscard.players[checkSeat];
+    if (targetPlayer.isHuman) continue;
+    const calls = getAvailableCallsForPlayer(
       baseAfterDiscard,
       checkSeat,
       seat,
       discarded
     );
-    const tid = discarded.typeId;
-    const isYakuhai =
-      tid >= 31 ||
-      tid === state.roundWind ||
-      tid === getWashizuSeatWind(checkSeat, state.dealerSeat);
-
-    if (cpuCalls.canPon && (isYakuhai || cpu.melds.length > 0)) {
-      return executeCall(baseAfterDiscard, checkSeat, 'pon');
-    }
-
-    // すでに役が確定している（役牌副露済み、またはタンヤオ手）ならチーでテンパイ前進
-    const hasYakuhaiMeld = cpu.melds.some((m) => {
-      const mTid = m.tiles[0].typeId;
-      return (
-        mTid >= 31 ||
-        mTid === state.roundWind ||
-        mTid === getWashizuSeatWind(checkSeat, state.dealerSeat)
+    if (calls.canRon && (targetPlayer.isRiichi || calls.canRon.points >= 5200)) {
+      return applyWashizuAgari(
+        baseAfterDiscard,
+        checkSeat,
+        seat,
+        discarded,
+        calls.canRon
       );
-    });
-    if (cpuCalls.chiOptions.length > 0 && hasYakuhaiMeld) {
-      const curShanten = calculateShanten(toCountArray(cpu.hand), cpu.melds.length);
-      for (const opt of cpuCalls.chiOptions) {
-        const after = executeCall(baseAfterDiscard, checkSeat, 'chi', opt);
-        const afterShanten = calculateShanten(
-          toCountArray(after.players[checkSeat].hand),
-          after.players[checkSeat].melds.length
-        );
-        if (afterShanten < curShanten) {
-          return after;
-        }
-      }
     }
   }
 
-  return advanceWashizuDraw(baseAfterDiscard, ((seat + 1) % 4) as SeatIndex);
+  // 2. 人間の鳴き（ポン・チー・カン）チェック
+  if (meldHumanSeats.length > 0) {
+    const firstSeat = meldHumanSeats[0];
+    const firstCalls = getAvailableCallsForPlayer(
+      baseAfterDiscard,
+      firstSeat,
+      seat,
+      discarded
+    );
+    return {
+      ...baseAfterDiscard,
+      humanCalls: firstCalls,
+      callPromptSeat: firstSeat,
+      pendingCallSeats: meldHumanSeats.slice(1),
+      phase: 'call_prompt',
+    };
+  }
+
+  // 3. CPUの鳴き判断 → 次ツモ
+  return resolveCpuCallsOrAdvanceDraw(baseAfterDiscard, seat);
 }
 
 export function advanceWashizuDraw(
@@ -1683,7 +1796,9 @@ export function advanceWashizuDraw(
     currentTurnSeat: nextSeat,
     currentTsumo: nextTsumo,
     humanCalls: null,
-    phase: nextSeat === 0 ? 'player_action' : 'cpu_thinking',
+    callPromptSeat: null,
+    pendingCallSeats: [],
+    phase: state.players[nextSeat].isHuman ? 'player_action' : 'cpu_thinking',
     turnCount: state.turnCount + 1,
   };
 }
