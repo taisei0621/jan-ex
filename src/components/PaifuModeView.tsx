@@ -32,10 +32,8 @@ export const PaifuModeView: React.FC<PaifuModeViewProps> = ({
 
   if (selected) {
     return (
-      <div className="h-full overflow-y-auto p-3 sm:p-4 bg-[#edf1ee]">
-        <div className="max-w-5xl mx-auto">
-          <PaifuViewer record={selected} onClose={() => setSelected(null)} />
-        </div>
+      <div className="h-full overflow-hidden p-2 sm:p-3 bg-[#edf1ee]">
+        <PaifuViewer record={selected} onClose={() => setSelected(null)} />
       </div>
     );
   }

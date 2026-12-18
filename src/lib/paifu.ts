@@ -7,11 +7,13 @@ import {
 } from '@/engine/washizuMatchEngine';
 
 export interface PaifuSnapshot {
+  roundWind?: number;
   kyoku: number;
   honba: number;
   riichiSticks: number;
   dealerSeat: SeatIndex;
   doraIndicator: TileTypeId;
+  doraIndicators?: TileInstance[];
   remainingDraws: number;
   currentTurnSeat: SeatIndex;
   currentTsumo: TileInstance | null;
@@ -42,11 +44,13 @@ const MAX_STORED_ROUNDS = 8;
 
 export function createPaifuSnapshot(state: WashizuMatchState): PaifuSnapshot {
   return {
+    roundWind: state.roundWind,
     kyoku: state.kyoku,
     honba: state.honba,
     riichiSticks: state.riichiSticks,
     dealerSeat: state.dealerSeat,
     doraIndicator: state.doraIndicator,
+    doraIndicators: [...(state.doraIndicators ?? [])],
     remainingDraws: Math.max(0, state.deadWallEndIndex - state.wallIndex),
     currentTurnSeat: state.currentTurnSeat,
     currentTsumo: state.currentTsumo,
@@ -69,8 +73,14 @@ export function describePaifuTransition(
   prev: WashizuMatchState | null,
   next: WashizuMatchState
 ): string {
-  if (!prev || prev.kyoku !== next.kyoku || prev.honba !== next.honba) {
-    return `東${next.kyoku}局 ${next.honba}本場 配牌`;
+  if (
+    !prev ||
+    prev.roundWind !== next.roundWind ||
+    prev.kyoku !== next.kyoku ||
+    prev.honba !== next.honba
+  ) {
+    const windName = next.roundWind === 28 ? '南' : '東';
+    return `${windName}${next.kyoku}局 ${next.honba}本場 配牌`;
   }
 
   if (next.phase === 'round_end' && next.roundResult) {

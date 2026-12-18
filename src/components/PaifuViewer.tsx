@@ -15,6 +15,7 @@ import { getDoraFromIndicator } from '@/engine/mightyEngine';
 import {
   getWashizuSeatWindLabel,
   Meld,
+  SeatIndex,
   WashizuPlayerState,
 } from '@/engine/washizuMatchEngine';
 import { PaifuRoundRecord } from '@/lib/paifu';
@@ -56,20 +57,22 @@ const RotatedTile: React.FC<{
       ? 'rotate-180'
       : '';
 
+  const boxClass = isSideways
+    ? 'w-[25px] h-[18px] sm:w-[34px] sm:h-[24px] md:w-[38px] md:h-[28px] lg:w-[44px] lg:h-[32px]'
+    : 'w-[18px] h-[25px] sm:w-[24px] sm:h-[34px] md:w-[28px] md:h-[38px] lg:w-[32px] lg:h-[44px]';
+
   return (
     <div
-      className={`flex items-center justify-center shrink-0 ${
-        isSideways ? 'w-10 h-7' : 'w-7 h-10'
-      } ${
+      className={`flex items-center justify-center shrink-0 ${boxClass} ${
         isLatest
-          ? 'ring-2 ring-amber-400 rounded-[4px]'
+          ? 'ring-2 ring-amber-400 rounded-[3px]'
           : highlightBlack
-          ? 'ring-2 ring-amber-300 rounded-[4px]'
+          ? 'ring-2 ring-amber-300 rounded-[3px]'
           : ''
       }`}
     >
       <div className={rotClass}>
-        <MahjongTile tile={tile} size="xs" />
+        <MahjongTile tile={tile} size="xxs" />
       </div>
     </div>
   );
@@ -82,9 +85,9 @@ const RiverGrid: React.FC<{
   seatPosition: 'bottom' | 'top' | 'left' | 'right';
 }> = ({ discards, lastDiscardUid, label, seatPosition }) => {
   const rows: WashizuPlayerState['discards'][] = [];
-  for (let i = 0; i < discards.length; i += 6) {
-    rows.push(discards.slice(i, i + 6));
-  }
+  if (discards.length > 0) rows.push(discards.slice(0, 6));
+  if (discards.length > 6) rows.push(discards.slice(6, 12));
+  if (discards.length > 12) rows.push(discards.slice(12));
 
   const angle: 0 | 90 | 180 | -90 =
     seatPosition === 'top'
@@ -99,8 +102,10 @@ const RiverGrid: React.FC<{
   if (discards.length === 0) {
     return (
       <div
-        className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 flex items-center justify-center text-[10px] text-emerald-100/50 ${
-          isVertical ? 'min-h-[176px] min-w-[48px]' : 'min-h-[48px] w-full'
+        className={`bg-black/20 border border-white/10 flex items-center justify-center text-[9px] sm:text-[10px] text-[#f7f5eb]/35 ${
+          isVertical
+            ? 'h-[124px] sm:h-[174px] md:h-[196px] lg:h-[224px] w-[84px] sm:w-[120px] md:w-[132px] lg:w-[148px]'
+            : 'h-[84px] sm:h-[118px] md:h-[130px] lg:h-[146px] w-full'
         }`}
       >
         {label}
@@ -111,7 +116,7 @@ const RiverGrid: React.FC<{
   if (isVertical) {
     return (
       <div
-        className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 min-h-[176px] flex gap-0.5 ${
+        className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 min-h-[124px] sm:min-h-[174px] md:min-h-[196px] lg:min-h-[224px] w-[84px] sm:w-[120px] md:w-[132px] lg:w-[148px] flex gap-0.5 overflow-visible ${
           seatPosition === 'left' ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
@@ -139,7 +144,7 @@ const RiverGrid: React.FC<{
 
   return (
     <div
-      className={`bg-black/15 border border-emerald-900/40 rounded p-1.5 min-h-[48px] flex gap-0.5 ${
+      className={`bg-black/20 border border-white/10 p-0.5 sm:p-1 h-[84px] sm:h-[118px] md:h-[130px] lg:h-[146px] w-full flex gap-0.5 overflow-visible ${
         seatPosition === 'top' ? 'flex-col-reverse' : 'flex-col'
       }`}
     >
@@ -167,23 +172,60 @@ const RiverGrid: React.FC<{
   );
 };
 
-const MeldStrip: React.FC<{ melds: Meld[] }> = ({ melds }) => {
+const MeldStrip: React.FC<{
+  melds: Meld[];
+  seatPosition?: 'bottom' | 'top' | 'left' | 'right';
+}> = ({ melds, seatPosition = 'bottom' }) => {
   if (melds.length === 0) return null;
+  const isTop = seatPosition === 'top';
+  const isLeft = seatPosition === 'left';
+  const isRight = seatPosition === 'right';
+  const isBottom = seatPosition === 'bottom';
+  const isVertical = isLeft || isRight;
+
+  const angle: 0 | 90 | 180 | -90 = isTop
+    ? 180
+    : isLeft
+    ? 90
+    : isRight
+    ? -90
+    : 0;
+
+  const orderedMelds = [...melds].reverse();
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {melds.map((m, idx) => (
+    <div
+      className={`flex flex-col gap-1 ${
+        isTop ? 'items-end' : isBottom ? 'items-start' : 'items-center'
+      }`}
+    >
+      {orderedMelds.map((m, idx) => (
         <div
           key={`${m.calledTileUid}-${idx}`}
-          className="flex items-center gap-0.5 bg-black/25 border border-emerald-900/50 rounded p-0.5"
+          className={`flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5 ${
+            isTop
+              ? 'flex-row-reverse'
+              : isLeft
+              ? 'flex-col'
+              : isRight
+              ? 'flex-col-reverse'
+              : 'flex-row'
+          } ${isVertical ? 'w-fit' : ''}`}
         >
-          {m.tiles.map((t) => (
-            <MahjongTile
-              key={t.uid}
-              tile={t}
-              size="xs"
-              isYoko={t.uid === m.calledTileUid}
-            />
-          ))}
+          {m.tiles.map((t, tIdx) => {
+            const tileToRender =
+              m.type === 'ankan' && (tIdx === 0 || tIdx === 3)
+                ? { ...t, isBack: true }
+                : t;
+            return (
+              <RotatedTile
+                key={t.uid}
+                tile={tileToRender}
+                angle={angle}
+                isRiichiDeclare={m.type !== 'ankan' && t.uid === m.calledTileUid}
+              />
+            );
+          })}
         </div>
       ))}
     </div>
@@ -204,8 +246,15 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
   const shimo = snap.players[1];
   const toimen = snap.players[2];
   const kami = snap.players[3];
+  const activeDoraIndicators = snap.doraIndicators?.length
+    ? snap.doraIndicators
+    : [{ uid: 'd0', typeId: snap.doraIndicator }];
+  const doraTileIds = new Set(
+    activeDoraIndicators.map((ind) => getDoraFromIndicator(ind.typeId))
+  );
   const doraTileId = getDoraFromIndicator(snap.doraIndicator);
   const lastDiscardUid = snap.lastDiscard?.tile.uid;
+  const roundWindLabel = snap.roundWind === 28 ? '南' : '東';
 
   const formatOppTile = (t: WashizuPlayerState['hand'][number]) => {
     if (revealAllHands) return t;
@@ -213,22 +262,22 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
   };
 
   return (
-    <div className="space-y-4">
-      {/* 牌譜コントロールバー */}
-      <div className="bg-white border border-stone-300 rounded-lg p-3.5 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-bold text-stone-500">牌譜リプレイ</p>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              {record.title}
-            </h3>
+    <div className="h-full flex flex-col gap-2 overflow-hidden">
+      {/* 牌譜コントロールバー（対局画面と同じ白バー） */}
+      <div className="shrink-0 bg-white border border-stone-300 rounded-lg px-2 sm:px-3 py-1.5 shadow-sm space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded bg-[#146c3f] text-white font-bold shrink-0">
+              牌譜再生
+            </span>
+            <h3 className="font-bold text-slate-900 truncate">{record.title}</h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setRevealAllHands((prev) => !prev)}
-              className={`px-3 py-1.5 rounded text-xs font-bold border flex items-center gap-1.5 transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-bold border flex items-center gap-1 transition ${
                 revealAllHands
                   ? 'bg-amber-400 text-slate-950 border-amber-500'
                   : 'bg-stone-100 text-stone-700 border-stone-300 hover:bg-stone-200'
@@ -237,12 +286,12 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               {revealAllHands ? (
                 <>
                   <Eye className="w-3.5 h-3.5" />
-                  CPU手牌: 全オープン（黒牌表示）
+                  手牌全オープン
                 </>
               ) : (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  CPU手牌: 通常視点（黒牌「？」）
+                  通常視点
                 </>
               )}
             </button>
@@ -250,7 +299,7 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold flex items-center gap-1 transition"
+              className="px-2.5 py-1 rounded bg-stone-800 hover:bg-stone-700 text-white text-[11px] font-bold flex items-center gap-1 transition"
             >
               <X className="w-3.5 h-3.5" />
               一覧へ戻る
@@ -259,13 +308,13 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
         </div>
 
         {/* 再生ステップ操作 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50 border border-stone-200 rounded p-2.5">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded px-2 py-1">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setStepIdx(0)}
               disabled={safeIdx === 0}
-              className="p-1.5 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100"
+              className="p-1 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100"
               title="最初へ"
             >
               <ChevronsLeft className="w-4 h-4" />
@@ -274,30 +323,30 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               disabled={safeIdx === 0}
-              className="px-2.5 py-1.5 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100 text-xs font-bold flex items-center gap-0.5"
+              className="px-2 py-1 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100 text-[11px] font-bold flex items-center gap-0.5"
             >
-              <ChevronLeft className="w-4 h-4" /> 1手戻る
+              <ChevronLeft className="w-3.5 h-3.5" /> 戻る
             </button>
             <button
               type="button"
               onClick={() => setStepIdx((i) => Math.min(totalSteps - 1, i + 1))}
               disabled={safeIdx >= totalSteps - 1}
-              className="px-2.5 py-1.5 rounded bg-[#146c3f] text-white disabled:opacity-40 hover:bg-[#0f5430] text-xs font-bold flex items-center gap-0.5"
+              className="px-2 py-1 rounded bg-[#146c3f] text-white disabled:opacity-40 hover:bg-[#0f5430] text-[11px] font-bold flex items-center gap-0.5"
             >
-              1手進む <ChevronRight className="w-4 h-4" />
+              進む <ChevronRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setStepIdx(totalSteps - 1)}
               disabled={safeIdx >= totalSteps - 1}
-              className="p-1.5 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100"
+              className="p-1 rounded bg-white border border-stone-300 text-slate-800 disabled:opacity-40 hover:bg-stone-100"
               title="最後へ"
             >
               <ChevronsRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex-1 flex items-center gap-3">
+          <div className="flex-1 flex items-center gap-2">
             <input
               type="range"
               min={0}
@@ -306,33 +355,68 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
               onChange={(e) => setStepIdx(Number(e.target.value))}
               className="flex-1 accent-[#146c3f]"
             />
-            <span className="text-xs font-bold text-slate-800 shrink-0 tabular-nums">
-              {safeIdx + 1} / {totalSteps}手目：{step.label}
+            <span className="text-[11px] font-bold text-slate-800 shrink-0 tabular-nums">
+              {safeIdx + 1}/{totalSteps}手目：{step.label}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 牌譜卓表示 */}
-      <div className="mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-3 sm:p-4 shadow-lg space-y-3 text-white">
-        {/* 対面 */}
-        <div className="flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-2 text-xs bg-[#10261b] px-3 py-1 rounded border border-emerald-900">
-            <span className="font-bold text-amber-300">
+      {/* === 対局画面と完全同一デザインの牌譜卓 === */}
+      <div className="flex-1 min-h-0 mahjong-table-bg border-[6px] border-[#6b4423] rounded-xl p-2 sm:p-3 shadow-lg flex flex-col justify-between relative overflow-hidden text-white">
+        {/* 左上：ドラ表示牌パネル */}
+        <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-20 bg-[#14171a]/90 border border-[#e0b868]/60 rounded-lg px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[9px] sm:text-[10px] font-bold text-[#e0b868]">
+              ドラ表示牌
+            </span>
+            <span className="text-[9px] sm:text-[10px] font-bold text-stone-300">
+              ドラ: {activeDoraIndicators.map((ind) => TILE_NAMES[getDoraFromIndicator(ind.typeId)]).join('・')}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            {activeDoraIndicators.map((ind, idx) => (
+              <div key={`${ind.uid}-${idx}`} className="flex flex-col items-center gap-0.5">
+                <MahjongTile tile={ind} size="xxs" isDora />
+                {ind.isGlass !== undefined && (
+                  <span
+                    className={`px-1 rounded text-[8px] sm:text-[9px] font-black leading-tight ${
+                      ind.isGlass
+                        ? 'bg-cyan-500/30 text-cyan-200 border border-cyan-300/50'
+                        : 'bg-stone-900 text-amber-300 border border-amber-400/70'
+                    }`}
+                  >
+                    {ind.isGlass ? '透' : '黒'}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 1. 対面（上辺） */}
+        <div className="shrink-0 flex flex-col items-center gap-1">
+          <div
+            className={`flex items-center gap-2 text-[11px] bg-[#14171a] px-2.5 py-0.5 border tabular-nums ${
+              toimen.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+            }`}
+          >
+            <span className="font-bold text-[#e0b868]">
               {getWashizuSeatWindLabel(2, snap.dealerSeat)}
             </span>
-            <span className="font-bold text-white">{toimen.name}</span>
-            <span className="font-bold text-stone-200">
+            <span className="font-bold text-[#f7f5eb]">{toimen.name}</span>
+            <span className="font-bold text-[#e0b868]">
               {toimen.score.toLocaleString()}
             </span>
             {toimen.isRiichi && (
-              <span className="px-1.5 rounded bg-rose-600 text-white text-[10px] font-bold">
+              <span className="px-1 bg-[#b32424] text-[#f7f5eb] text-[10px] font-bold">
                 立直
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <div className="flex flex-row-reverse flex-wrap justify-center gap-0.5">
+          <div className="flex items-center justify-center gap-1 sm:gap-2">
+            <MeldStrip melds={toimen.melds} seatPosition="top" />
+            <div className="flex flex-row-reverse justify-center gap-px sm:gap-0.5">
               {toimen.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -349,24 +433,29 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
                 />
               )}
             </div>
-            <MeldStrip melds={toimen.melds} />
           </div>
         </div>
 
-        {/* 中央卓 */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-          {/* 上家 */}
-          <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 border border-emerald-900/50 rounded-lg p-2">
-            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
-              <span className="font-bold text-amber-300">
-                {getWashizuSeatWindLabel(3, snap.dealerSeat)}
+        {/* 2. 中央卓エリア（上家・十字河4つ＋コンパス・下家） */}
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-0.5 sm:gap-1.5 items-center my-0.5 sm:my-1">
+          {/* 左：上家 */}
+          <div className="col-span-2 flex flex-col items-center gap-0.5 sm:gap-1">
+            <div
+              className={`flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] bg-[#14171a] px-1 sm:px-1.5 py-0.5 border tabular-nums ${
+                kami.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+              }`}
+            >
+              <span className="font-bold text-[#e0b868]">
+                {getWashizuSeatWindLabel(3 as SeatIndex, snap.dealerSeat)}
               </span>
-              <span className="font-bold text-white">{kami.name}</span>
-              <span className="font-bold text-stone-200">
+              <span className="font-bold text-[#f7f5eb] max-w-[44px] sm:max-w-none truncate">
+                {kami.name}
+              </span>
+              <span className="font-bold text-[#e0b868]">
                 {kami.score.toLocaleString()}
               </span>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-0.5 justify-items-center">
+            <div className="flex flex-col gap-px sm:gap-0.5 items-center">
               {kami.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -383,12 +472,12 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
                 />
               )}
             </div>
-            <MeldStrip melds={kami.melds} />
+            <MeldStrip melds={kami.melds} seatPosition="left" />
           </div>
 
-          {/* 中央十字の河 */}
-          <div className="lg:col-span-8 space-y-2">
-            <div className="max-w-[196px] mx-auto">
+          {/* 中央：十字の河 ＋ 中央コンパス */}
+          <div className="col-span-8 flex flex-col items-center justify-center gap-1 sm:gap-1.5">
+            <div className="w-[138px] sm:w-[200px] md:w-[224px] lg:w-[252px]">
               <RiverGrid
                 discards={toimen.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -396,37 +485,57 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
                 seatPosition="top"
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-              <div className="sm:col-span-4 flex justify-end">
-                <RiverGrid
-                  discards={kami.discards}
-                  lastDiscardUid={lastDiscardUid}
-                  label="上家の河"
-                  seatPosition="left"
-                />
-              </div>
-              <div className="sm:col-span-4 bg-[#121e19] border-2 border-[#8c6b3f] rounded-lg p-2.5 text-center space-y-1">
-                <p className="text-xs font-bold text-amber-300">
-                  東{snap.kyoku}局 {snap.honba}本場
-                </p>
-                <div className="flex items-center justify-center gap-2">
-                  <span className="text-[10px] text-stone-300">
-                    ドラ: <strong className="text-white">{TILE_NAMES[doraTileId]}</strong>
+
+            <div className="flex items-center justify-center gap-1 sm:gap-1.5">
+              <RiverGrid
+                discards={kami.discards}
+                lastDiscardUid={lastDiscardUid}
+                label="上家の河"
+                seatPosition="left"
+              />
+
+              <div className="w-[96px] sm:w-[158px] md:w-[172px] lg:w-[190px] h-[124px] sm:h-[174px] md:h-[196px] lg:h-[224px] bg-[#14171a] border-2 border-[#e0b868]/60 p-1 sm:p-2 flex flex-col justify-between text-center tabular-nums">
+                <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
+                  <span className={snap.currentTurnSeat === 2 ? 'text-[#e0b868] font-bold' : ''}>
+                    対:{getWashizuSeatWindLabel(2, snap.dealerSeat)}
                   </span>
-                  <MahjongTile tile={{ typeId: snap.doraIndicator }} size="xs" isDora />
+                  <span className="text-[#f7f5eb] font-bold">残 {snap.remainingDraws}</span>
                 </div>
-                <p className="text-[10px] text-stone-300">残 {snap.remainingDraws}枚</p>
+
+                <div className="border-y border-[#2c3038] py-0.5 sm:py-1.5 space-y-0.5 sm:space-y-1">
+                  <p className="text-[10px] sm:text-xs font-bold text-[#e0b868]">
+                    {roundWindLabel}{snap.kyoku}局 {snap.honba}本場
+                  </p>
+                  <p className="text-[9px] sm:text-[10px] text-[#d1d5db]">
+                    ドラ {activeDoraIndicators.length}枚 ({TILE_NAMES[doraTileId]}等)
+                  </p>
+                  <p className="text-[9px] sm:text-[10px] text-[#b32424] font-bold h-3 sm:h-3.5">
+                    {snap.riichiSticks > 0 ? `供託 ${snap.riichiSticks}本` : ''}
+                  </p>
+                </div>
+
+                <div className="text-[8px] sm:text-[10px] flex items-center justify-between text-[#9ca3af]">
+                  <span className={snap.currentTurnSeat === 3 ? 'text-[#e0b868] font-bold' : ''}>
+                    上:{getWashizuSeatWindLabel(3, snap.dealerSeat)}
+                  </span>
+                  <span className={snap.currentTurnSeat === 0 ? 'text-[#e0b868] font-bold' : ''}>
+                    自:{getWashizuSeatWindLabel(0, snap.dealerSeat)}
+                  </span>
+                  <span className={snap.currentTurnSeat === 1 ? 'text-[#e0b868] font-bold' : ''}>
+                    下:{getWashizuSeatWindLabel(1, snap.dealerSeat)}
+                  </span>
+                </div>
               </div>
-              <div className="sm:col-span-4 flex justify-start">
-                <RiverGrid
-                  discards={shimo.discards}
-                  lastDiscardUid={lastDiscardUid}
-                  label="下家の河"
-                  seatPosition="right"
-                />
-              </div>
+
+              <RiverGrid
+                discards={shimo.discards}
+                lastDiscardUid={lastDiscardUid}
+                label="下家の河"
+                seatPosition="right"
+              />
             </div>
-            <div className="max-w-[196px] mx-auto">
+
+            <div className="w-[138px] sm:w-[200px] md:w-[224px] lg:w-[252px]">
               <RiverGrid
                 discards={human.discards}
                 lastDiscardUid={lastDiscardUid}
@@ -436,18 +545,25 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
             </div>
           </div>
 
-          {/* 下家 */}
-          <div className="lg:col-span-2 flex flex-col items-center gap-1.5 bg-black/20 border border-emerald-900/50 rounded-lg p-2">
-            <div className="flex flex-wrap items-center justify-center gap-1 text-[11px]">
-              <span className="font-bold text-amber-300">
+          {/* 右：下家 */}
+          <div className="col-span-2 flex flex-col items-center gap-0.5 sm:gap-1">
+            <div
+              className={`flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] bg-[#14171a] px-1 sm:px-1.5 py-0.5 border tabular-nums ${
+                shimo.isRiichi ? 'border-[#b32424]' : 'border-[#363a44]'
+              }`}
+            >
+              <span className="font-bold text-[#e0b868]">
                 {getWashizuSeatWindLabel(1, snap.dealerSeat)}
               </span>
-              <span className="font-bold text-white">{shimo.name}</span>
-              <span className="font-bold text-stone-200">
+              <span className="font-bold text-[#f7f5eb] max-w-[44px] sm:max-w-none truncate">
+                {shimo.name}
+              </span>
+              <span className="font-bold text-[#e0b868]">
                 {shimo.score.toLocaleString()}
               </span>
             </div>
-            <div className="flex flex-wrap lg:flex-col-reverse gap-0.5 justify-center items-center">
+            <MeldStrip melds={shimo.melds} seatPosition="right" />
+            <div className="flex flex-col-reverse gap-px sm:gap-0.5 items-center">
               {shimo.hand.map((t) => (
                 <RotatedTile
                   key={t.uid}
@@ -464,35 +580,42 @@ export const PaifuViewer: React.FC<PaifuViewerProps> = ({ record, onClose }) => 
                 />
               )}
             </div>
-            <MeldStrip melds={shimo.melds} />
           </div>
         </div>
 
-        {/* 自分 */}
-        <div className="bg-black/25 border border-emerald-900/60 rounded-lg p-3 space-y-2">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-bold">
-              {getWashizuSeatWindLabel(0, snap.dealerSeat)}家
-            </span>
-            <span className="font-bold text-white">
-              {human.name}：{human.score.toLocaleString()}点
-            </span>
+        {/* 3. 自分の下部エリア */}
+        <div className="shrink-0 space-y-0.5 sm:space-y-1">
+          <div className="h-8 sm:h-10 flex items-center justify-between px-1.5 sm:px-2 bg-[#14171a]/85 border border-white/10">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs tabular-nums">
+              <span className="px-1 sm:px-1.5 py-0.5 bg-[#e0b868] text-[#1a1c20] font-bold">
+                {getWashizuSeatWindLabel(0, snap.dealerSeat)}家
+              </span>
+              <span className="font-bold text-[#f7f5eb]">
+                {human.name}：{human.score.toLocaleString()}点
+              </span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <div className="flex flex-wrap justify-center gap-1">
+
+          <div className="min-h-[126px] sm:min-h-0 sm:h-[68px] flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-black/25 border border-white/10 px-1 sm:px-2 py-1 sm:py-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 max-w-[332px] sm:max-w-none">
               {human.hand.map((t) => (
-                <MahjongTile key={t.uid} tile={t} size="md" isDora={t.typeId === doraTileId} />
+                <MahjongTile
+                  key={t.uid}
+                  tile={t}
+                  size="md"
+                  isDora={doraTileIds.has(t.typeId)}
+                />
               ))}
               {snap.currentTurnSeat === 0 && snap.currentTsumo && (
                 <MahjongTile
                   tile={snap.currentTsumo}
                   size="md"
                   isTsumo
-                  isDora={snap.currentTsumo.typeId === doraTileId}
+                  isDora={doraTileIds.has(snap.currentTsumo.typeId)}
                 />
               )}
             </div>
-            <MeldStrip melds={human.melds} />
+            <MeldStrip melds={human.melds} seatPosition="bottom" />
           </div>
         </div>
       </div>

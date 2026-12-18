@@ -242,6 +242,7 @@ const MeldStrip: React.FC<{
   const isTop = seatPosition === 'top';
   const isLeft = seatPosition === 'left';
   const isRight = seatPosition === 'right';
+  const isBottom = seatPosition === 'bottom';
   const isVertical = isLeft || isRight;
 
   const angle: 0 | 90 | 180 | -90 = isTop
@@ -252,19 +253,15 @@ const MeldStrip: React.FC<{
     ? -90
     : 0;
 
+  const orderedMelds = [...melds].reverse();
+
   return (
     <div
-      className={`flex flex-wrap items-center gap-1 ${
-        isTop
-          ? 'flex-row-reverse'
-          : isLeft
-          ? 'flex-col'
-          : isRight
-          ? 'flex-col-reverse'
-          : 'flex-row'
+      className={`flex flex-col gap-1 ${
+        isTop ? 'items-end' : isBottom ? 'items-start' : 'items-center'
       }`}
     >
-      {melds.map((m, idx) => (
+      {orderedMelds.map((m, idx) => (
         <div
           key={`${m.calledTileUid}-${idx}`}
           className={`flex items-center gap-0.5 bg-black/30 border border-white/15 p-0.5 ${
