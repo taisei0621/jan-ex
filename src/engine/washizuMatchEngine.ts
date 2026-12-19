@@ -247,7 +247,7 @@ export function setupWashizuRound(params: {
   const rng = params.seed
     ? createSeededRng(`${params.seed}-w${params.roundWind}-k${params.kyoku}-h${params.honba}`)
     : Math.random;
-  const wall = shuffleWall(createWashizuDeck(true), rng);
+  const wall = shuffleWall(createWashizuDeck(false), rng);
   // 王牌14枚: [122..126]=表ドラ表示牌(5枚), [127..131]=裏ドラ表示牌(5枚), [132..135]=嶺上牌(4枚)
   const deadWallEndIndex = wall.length - 14;
   const doraIndicators = [wall[deadWallEndIndex]];

@@ -234,6 +234,7 @@ describe('鷲巣麻雀 4人対局エンジン', () => {
       expect(p.score).toBe(25000);
     }
     expect(match.currentTsumo).not.toBeNull();
+    expect(match.wall.every((t) => !t.isRed)).toBe(true);
     expect(match.phase).toBe(
       match.players[match.dealerSeat].isHuman ? 'player_action' : 'cpu_thinking'
     );

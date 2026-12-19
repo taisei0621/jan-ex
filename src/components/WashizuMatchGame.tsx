@@ -16,6 +16,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  BookOpen,
 } from 'lucide-react';
 import { ScoreResult, TileTypeId } from '@/types/mahjong';
 import { TILE_NAMES } from '@/engine/tiles';
@@ -68,6 +69,7 @@ import {
   RoomParticipant,
 } from '@/lib/onlineRoom';
 import { getSupabaseDiagnostics } from '@/lib/supabase';
+import { YakuListModal } from './YakuListModal';
 
 interface WashizuMatchGameProps {
   onOpenPaifu?: (recordId?: string) => void;
@@ -416,6 +418,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
   const [noCall, setNoCall] = useState(false);
   const [cpuDelayMs, setCpuDelayMs] = useState<1100 | 550>(1100);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [yakuListOpen, setYakuListOpen] = useState(false);
   const [matchLength, setMatchLength] = useState<MatchLength>('tonpuu');
   const [chiPickerOpen, setChiPickerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1401,6 +1404,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             )}
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setYakuListOpen(true)}
+                className="px-3.5 py-1.5 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#146c3f]" /> 役一覧
+              </button>
               {onOpenPaifu && (
                 <button
                   type="button"
@@ -1433,7 +1443,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
               </h2>
             </div>
             <p className="text-xs text-stone-500">
-              25,000点持ち・1翻縛り・赤ドラあり・食いタンあり
+              25,000点持ち・1翻縛り・赤ドラなし・食いタンあり
             </p>
           </div>
 
@@ -1660,6 +1670,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
             </div>
           </div>
         </div>
+        <YakuListModal open={yakuListOpen} onClose={() => setYakuListOpen(false)} />
       </div>
     );
   }
@@ -1838,6 +1849,13 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
                 <VolumeX className="w-3.5 h-3.5" /> 消音
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setYakuListOpen(true)}
+            className="px-2 sm:px-2.5 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-700 font-bold flex items-center gap-1"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[#146c3f]" /> 役一覧
           </button>
           <button
             type="button"
@@ -2625,6 +2643,7 @@ export const WashizuMatchGame: React.FC<WashizuMatchGameProps> = ({
           </div>
         )}
       </div>
+      <YakuListModal open={yakuListOpen} onClose={() => setYakuListOpen(false)} />
     </div>
   );
 };
